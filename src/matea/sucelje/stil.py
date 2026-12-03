@@ -37,7 +37,7 @@ QLabel#oznakaPodataka {{ color: #ffd7b0; background: rgba(240,124,30,0.18); bord
 QLabel#profil {{ color: #c9d6e6; font-size: 9pt; }}
 QFrame#zaglavlje QLabel#oznakaScen {{ color: #c9d6e6; font-size: 9pt; }}
 QComboBox#scenarij {{ background: #1d3f66; color: white; border: 1px solid #3c5b80;
-                      border-radius: 6px; padding: 5px 30px 5px 12px; min-width: 230px; font-weight: 600; }}
+                      border-radius: 6px; padding: 5px 30px 5px 12px; min-width: 170px; font-weight: 600; }}
 QComboBox#scenarij:hover {{ border-color: {TEAL}; background: #23497a; }}
 QComboBox#scenarij:on {{ border-color: {TEAL}; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }}
 QComboBox#scenarij::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 26px;

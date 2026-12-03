@@ -262,13 +262,16 @@ class GlavniProzor(QMainWindow):
         lijevo.addLayout(red)
         self.podnaslov = QLabel("Paket nije učitan")
         self.podnaslov.setObjectName("podnaslov")
+        # Dugi podnaslov se lomi u retke umjesto da širi prozor preko ruba manjeg zaslona.
+        self.podnaslov.setWordWrap(True)
+        self.podnaslov.setMinimumWidth(200)
+        self.podnaslov.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         lijevo.addWidget(self.podnaslov)
-        lay.addLayout(lijevo)
+        lay.addLayout(lijevo, 1)
         oznaka = QLabel("SINTETIČKI NASTAVNI PODACI")
         oznaka.setObjectName("oznakaPodataka")
         oznaka.setToolTip("UT signali i temperature komponenti su sintetički/modelirani. NASA/LRO izvori daju samo kontekst.")
-        lay.addWidget(oznaka, 0, Qt.AlignVCenter)
-        lay.addStretch()
+        red.insertWidget(2, oznaka, 0, Qt.AlignVCenter)
 
         lab = QLabel("Scenarij 2034.")
         lab.setObjectName("oznakaScen")
@@ -315,6 +318,9 @@ class GlavniProzor(QMainWindow):
         sl.setSpacing(12)
         self.sazetak_naslov = QLabel("Otvorite paket MATEA_STUDENTI_v1_0")
         self.sazetak_naslov.setObjectName("sazetakNaslov")
+        self.sazetak_naslov.setWordWrap(True)
+        self.sazetak_naslov.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.sazetak_naslov.setMinimumWidth(220)
         sl.addWidget(self.sazetak_naslov, 1)
         self.brojaci: dict[Status, QLabel] = {}
         for st in (Status.PREGLED_SADA, Status.PREGLED_DO_MJESECA, Status.BEZ_PRELASKA_PRAGA, Status.NEMA_PROGNOZE):
