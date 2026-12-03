@@ -10,6 +10,10 @@ RUB = "#d6dde6"
 TEKST = "#13263d"
 TEKST_2 = "#5b6b7f"
 
+from pathlib import Path as _Path
+
+STRELICA = (_Path(__file__).parent / "strelica.svg").as_posix()
+
 BOJA_PRIHVACEN = "#2e7d32"
 BOJA_ISKLJUCEN = "#b45309"
 BOJA_IZDVOJEN = "#c62828"
@@ -27,9 +31,18 @@ QLabel#oznakaPodataka {{ color: #ffd7b0; background: rgba(240,124,30,0.18); bord
                          border-radius: 4px; padding: 2px 8px; font-size: 8.5pt; font-weight: 600; }}
 QLabel#profil {{ color: #c9d6e6; font-size: 9pt; }}
 QFrame#zaglavlje QLabel#oznakaScen {{ color: #c9d6e6; font-size: 9pt; }}
-QFrame#zaglavlje QComboBox {{ background: rgba(255,255,255,0.08); color: white; border: 1px solid #3c5b80;
-                               border-radius: 6px; padding: 4px 10px; min-width: 190px; }}
-QFrame#zaglavlje QComboBox QAbstractItemView {{ background: white; color: {TEKST}; selection-background-color: {TEAL}; }}
+QComboBox#scenarij {{ background: #1d3f66; color: white; border: 1px solid #3c5b80;
+                      border-radius: 6px; padding: 5px 30px 5px 12px; min-width: 230px; font-weight: 600; }}
+QComboBox#scenarij:hover {{ border-color: {TEAL}; background: #23497a; }}
+QComboBox#scenarij:on {{ border-color: {TEAL}; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }}
+QComboBox#scenarij::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 26px;
+                                 border: none; border-left: 1px solid #3c5b80; }}
+QComboBox#scenarij::down-arrow {{ image: url({STRELICA}); width: 12px; height: 8px; }}
+QListView#scenarijPopis {{ background: white; color: {TEKST}; border: 1px solid {TEAL}; outline: 0;
+                           padding: 4px; font-weight: 600; }}
+QListView#scenarijPopis::item {{ color: {TEKST}; background: white; padding: 8px 12px; border-radius: 5px; }}
+QListView#scenarijPopis::item:hover {{ background: #e3f6f3; color: {NAVY}; }}
+QListView#scenarijPopis::item:selected {{ background: {TEAL}; color: white; }}
 QFrame#zaglavlje QPushButton {{ background: rgba(255,255,255,0.08); color: white; border: 1px solid #3c5b80;
                                  border-radius: 6px; padding: 6px 14px; font-weight: 600; }}
 QFrame#zaglavlje QPushButton:hover {{ background: rgba(18,165,150,0.35); border-color: {TEAL}; }}
@@ -62,6 +75,15 @@ QStatusBar {{ background: {NAVY}; color: #c9d6e6; }}
 QStatusBar QLabel {{ color: #c9d6e6; }}
 QToolTip {{ background: {NAVY}; color: white; border: 1px solid {TEAL}; padding: 4px; }}
 QSplitter::handle {{ background: {POZADINA}; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{ background: #c3cdd8; border-radius: 4px; min-height: 30px; min-width: 30px; }}
+QScrollBar::handle:hover {{ background: {TEAL}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+QPushButton {{ border-radius: 6px; }}
+QPushButton:pressed {{ padding-top: 7px; }}
+KarticaKomponente:hover {{ background: #f7fbfd; }}
 """
 
 

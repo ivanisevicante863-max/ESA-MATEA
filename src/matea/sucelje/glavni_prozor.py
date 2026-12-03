@@ -13,10 +13,10 @@ from pathlib import Path
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
-from PySide6.QtCore import QSettings, Qt, QUrl
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QPixmap
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QBrush, QColor, QCursor, QDesktopServices, QFont, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout,
+    QAbstractItemView, QApplication, QButtonGroup, QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QListView, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QHeaderView, QLabel, QMainWindow, QMessageBox, QPushButton, QScrollArea,
     QSizePolicy, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget,
     QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
@@ -96,6 +96,12 @@ class KarticaKomponente(QFrame):
         self.kid = kid
         self._klik = klik
         self.setCursor(Qt.PointingHandCursor)
+        self.setAttribute(Qt.WA_Hover, True)
+        sjena = QGraphicsDropShadowEffect(self)
+        sjena.setBlurRadius(18)
+        sjena.setOffset(0, 3)
+        sjena.setColor(QColor(15, 39, 66, 40))
+        self.setGraphicsEffect(sjena)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 10, 12, 10)
         lay.setSpacing(2)
@@ -124,7 +130,8 @@ class KarticaKomponente(QFrame):
         boja = r.status.boja if r else "#9aa8b8"
         self.setStyleSheet(
             f"KarticaKomponente {{ background: white; border: {'2px solid #0f2742' if odabrana else '1px solid #d6dde6'};"
-            f" border-left: 8px solid {boja}; border-radius: 10px; }}")
+            f" border-left: 8px solid {boja}; border-radius: 10px; }}"
+            f"KarticaKomponente:hover {{ background: #f5fbfb; border-color: {stil.TEAL}; border-left: 8px solid {boja}; }}")
         if r is None:
             self.naslov.setText(f"{self.kid}  {KRATKI_MATERIJAL.get(self.kid, '')}")
             self.status.setText("NEMA PODATAKA")
@@ -186,7 +193,11 @@ class GlavniProzor(QMainWindow):
         self.kartice.addTab(self._kartica_uvoz(), "Izvješće o uvozu")
         self.kartice.addTab(self._kartica_povijest(), "Povijest izračuna")
         lay.addWidget(self.kartice)
+        self.kartice.currentChanged.connect(self._utapanje)
         self.setCentralWidget(korijen)
+        for w in self.findChildren(QAbstractItemView):
+            w.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+            w.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.statusBar().showMessage("Odaberite mapu paketa MATEA_STUDENTI_v1_0.")
         self._osvjezi_sve()
         self._popuni_povijest()
@@ -223,6 +234,17 @@ class GlavniProzor(QMainWindow):
         lab = QLabel("Scenarij 2034.")
         lab.setObjectName("oznakaScen")
         self.izbor_scenarija = QComboBox()
+        self.izbor_scenarija.setObjectName("scenarij")
+        popis = QListView()
+        popis.setObjectName("scenarijPopis")
+        self.izbor_scenarija.setView(popis)
+        self.izbor_scenarija.setCursor(Qt.PointingHandCursor)
+        pal = popis.palette()
+        pal.setColor(pal.ColorRole.Text, QColor(stil.TEKST))
+        pal.setColor(pal.ColorRole.Base, QColor("white"))
+        pal.setColor(pal.ColorRole.Highlight, QColor(stil.TEAL))
+        pal.setColor(pal.ColorRole.HighlightedText, QColor("white"))
+        popis.setPalette(pal)
         self.izbor_scenarija.currentIndexChanged.connect(self._promjena_scenarija)
         self.gumb_paket = QPushButton("Otvori paket…")
         self.gumb_paket.setObjectName("glavni")
@@ -286,6 +308,19 @@ class GlavniProzor(QMainWindow):
         omot.setMaximumWidth(470)
         lay.addWidget(omot, 2)
         return w
+
+    def _utapanje(self, i: int):
+        """Kratko i glatko pojavljivanje kartice pri promjeni (180 ms)."""
+        w = self.kartice.widget(i)
+        efekt = QGraphicsOpacityEffect(w)
+        w.setGraphicsEffect(efekt)
+        anim = QPropertyAnimation(efekt, b"opacity", w)
+        anim.setDuration(180)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.finished.connect(lambda: w.setGraphicsEffect(None))
+        anim.start(QPropertyAnimation.DeleteWhenStopped)
 
     def _odaberi_i_otvori(self, kid: str):
         self.odaberi_komponentu(kid)
@@ -533,6 +568,13 @@ class GlavniProzor(QMainWindow):
         self.izracunaj(f"promjena scenarija: {self.scenarij.scenarij_id}")
 
     def izracunaj(self, razlog: str):
+        QApplication.setOverrideCursor(QCursor(Qt.WaitCursor))
+        try:
+            self._izracunaj(razlog)
+        finally:
+            QApplication.restoreOverrideCursor()
+
+    def _izracunaj(self, razlog: str):
         self.rezultati = analiziraj(self.izvjesce, self.scenarij)
         self.zapis = zapis_izracuna(self.izvjesce, self.scenarij, self.rezultati, razlog)
         try:

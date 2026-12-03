@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+import math
+
+from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -33,6 +35,11 @@ class HabitatWidget(QWidget):
         self._pogoci: dict[str, QRectF] = {}
         self._lebdi: str | None = None
         self.setMouseTracking(True)
+        self._sat = QElapsedTimer()
+        self._sat.start()
+        self._takt = QTimer(self)
+        self._takt.setInterval(33)            # ~30 fps, samo dok je prozor vidljiv
+        self._takt.timeout.connect(self.update)
         self.setMinimumSize(560, 320)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
@@ -49,6 +56,14 @@ class HabitatWidget(QWidget):
     def postavi_odabranu(self, kid: str | None):
         self.odabrana_kid = kid
         self.update()
+
+    def showEvent(self, e):
+        self._takt.start()
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        self._takt.stop()
+        super().hideEvent(e)
 
     # -------------------------------------------------------------- crtanje
     def _okvir_slike(self) -> QRectF:
@@ -94,7 +109,12 @@ class HabitatWidget(QWidget):
             halo.setAlpha(90)
             p.setPen(Qt.NoPen)
             p.setBrush(halo)
-            p.drawEllipse(tocka, r * (2.1 if odabrana else 1.7), r * (2.1 if odabrana else 1.7))
+            puls = 0.5 + 0.5 * math.sin(self._sat.elapsed() / 1000 * 2 * math.pi * 0.8)
+            faktor = (1.8 + 0.6 * puls) if odabrana else (1.9 if lebdi else 1.6)
+            if odabrana:
+                halo.setAlpha(int(60 + 70 * (1 - puls)))
+                p.setBrush(halo)
+            p.drawEllipse(tocka, r * faktor, r * faktor)
             p.setBrush(c)
             p.setPen(QPen(QColor("white"), max(2.0, 3 * mjerilo)))
             p.drawEllipse(tocka, r, r)

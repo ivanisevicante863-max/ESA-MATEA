@@ -25,7 +25,8 @@ class Scenarij:
 
     @property
     def opis(self) -> str:
-        ime = self.scenarij_id.replace("SC-2034-", "").capitalize()
+        kljuc = self.scenarij_id.rsplit("-", 1)[-1].upper()
+        ime = {"OSNOVNI": "Osnovni", "BLAZI": "Blaži", "POJACANI": "Pojačani"}.get(kljuc, kljuc.capitalize())
         return f"{ime} ({self.scenarij_id})"
 
     def za_komponentu(self, kid: str) -> list[dict] | None:
