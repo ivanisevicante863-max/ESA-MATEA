@@ -19,7 +19,12 @@ BOJA_ISKLJUCEN = "#b45309"
 BOJA_IZDVOJEN = "#c62828"
 
 QSS = f"""
-QMainWindow, QWidget#korijen {{ background: {POZADINA}; }}
+QMainWindow {{ background: {POZADINA}; }}
+QWidget#korijen {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #e8f1f8, stop:0.5 #eef2f6, stop:1 #f3efe9); }}
+QTabWidget > QWidget, QStackedWidget#qt_tabwidget_stackedwidget {{ background: transparent; }}
+QFrame#sazetak {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {NAVY}, stop:0.6 #17456e, stop:1 {TEAL});
+                  border-radius: 12px; }}
+QLabel#sazetakNaslov {{ color: white; }}
 QWidget {{ font-family: 'Segoe UI', 'Helvetica Neue', Arial; font-size: 10pt; color: {TEKST}; }}
 
 QFrame#zaglavlje {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {NAVY}, stop:1 {NAVY_2});
@@ -51,13 +56,16 @@ QFrame#zaglavlje QPushButton#glavni:hover {{ background: #18bfae; }}
 QFrame#zaglavlje QPushButton:disabled {{ color: #7f93ab; border-color: #2a4566; background: transparent; }}
 
 QTabWidget::pane {{ border: none; background: {POZADINA}; }}
-QTabBar {{ background: {NAVY}; }}
+QFrame#trakaKartica {{ background: {NAVY}; border-bottom: 1px solid #0a1c30; }}
+QTabBar {{ background: transparent; }}
 QTabBar::tab {{ background: {NAVY}; color: #aebfd3; padding: 9px 20px; border: none; font-weight: 600; }}
-QTabBar::tab:selected {{ color: white; border-bottom: 3px solid {NARANCASTA}; }}
+QTabBar::tab:selected {{ color: white; border-bottom: 3px solid {NARANCASTA};
+                          background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 {NAVY}, stop:1 #1d4a73); }}
 QTabBar::tab:hover {{ color: white; }}
 
-QFrame.panel, QFrame#panel {{ background: {KARTICA}; border: 1px solid {RUB}; border-radius: 10px; }}
-QLabel.naslovPanela, QLabel#naslovPanela {{ font-size: 11pt; font-weight: 700; color: {NAVY}; }}
+QFrame.panel, QFrame#panel {{ background: {KARTICA}; border: 1px solid {RUB}; border-top: 3px solid {TEAL}; border-radius: 12px; }}
+QLabel.naslovPanela, QLabel#naslovPanela {{ font-size: 11pt; font-weight: 800; color: {NAVY};
+                                             border-left: 4px solid {NARANCASTA}; padding-left: 8px; }}
 QLabel#sitno {{ color: {TEKST_2}; font-size: 8.5pt; }}
 
 QPushButton#segment {{ background: white; border: 1px solid {RUB}; padding: 6px 16px; font-weight: 700; color: {NAVY}; }}

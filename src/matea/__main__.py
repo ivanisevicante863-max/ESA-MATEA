@@ -28,7 +28,7 @@ def main() -> int:
         upozorenje = f"{e}\nAplikacija radi s profilom bez prava uvoza (Voditeljica)."
 
     prozor = GlavniProzor(profil, upozorenje=upozorenje)
-    prozor.show()
+    prozor.showMaximized()
     mapa = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("MATEA_PAKET") or prozor.postavke.value("zadnja_mapa", "")
     if mapa and Path(mapa).is_dir() and profil.smije_uvoziti:
         prozor.ucitaj(Path(mapa))

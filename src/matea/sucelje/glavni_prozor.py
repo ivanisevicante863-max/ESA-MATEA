@@ -13,12 +13,12 @@ from pathlib import Path
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSettings, Qt, QTimer, QUrl
+from PySide6.QtCore import QSettings, Qt, QUrl
 from PySide6.QtGui import QBrush, QColor, QCursor, QDesktopServices, QFont, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QButtonGroup, QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QListView, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout,
+    QAbstractItemView, QApplication, QButtonGroup, QListView, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QHeaderView, QLabel, QMainWindow, QMessageBox, QPushButton, QScrollArea,
-    QSizePolicy, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QTabWidget,
+    QSizePolicy, QSplitter, QStackedWidget, QTabBar, QTableWidget, QTableWidgetItem, QTabWidget,
     QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -43,6 +43,12 @@ BOJE_STANJA = {
     Stanje.IZDVOJEN: QColor(stil.BOJA_IZDVOJEN),
 }
 KRATKI_MATERIJAL = {"M01": "ALUMINIJ", "M02": "CFRP", "M03": "TITANIJ", "M04": "REGOLIT"}
+BOJA_KOMPONENTE = {"M01": "#2563eb", "M02": "#ea580c", "M03": "#7c3aed", "M04": "#0d9488"}
+
+
+def _svijetla(boja: str, alfa: float) -> str:
+    c = QColor(boja)
+    return f"rgba({c.red()},{c.green()},{c.blue()},{alfa})"
 
 
 def _f(v, n=2, jed="") -> str:
@@ -88,6 +94,43 @@ def _stavka(tekst: str, desno: bool = False, boja: str | None = None, podebljano
     return s
 
 
+class Kartice(QWidget):
+    """Traka kartica preko cijele širine (tamna) + stog stranica, bez animacija koje ostavljaju trag."""
+
+    def __init__(self):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        traka = QFrame()
+        traka.setObjectName("trakaKartica")
+        tl = QHBoxLayout(traka)
+        tl.setContentsMargins(8, 0, 8, 0)
+        self.traka = QTabBar()
+        self.traka.setDrawBase(False)
+        self.traka.setExpanding(False)
+        self.traka.setCursor(Qt.PointingHandCursor)
+        tl.addWidget(self.traka)
+        tl.addStretch()
+        self.stog = QStackedWidget()
+        lay.addWidget(traka)
+        lay.addWidget(self.stog, 1)
+        self.traka.currentChanged.connect(self.stog.setCurrentIndex)
+
+    def addTab(self, w: QWidget, naslov: str):
+        self.stog.addWidget(w)
+        self.traka.addTab(naslov)
+
+    def setCurrentIndex(self, i: int):
+        self.traka.setCurrentIndex(i)
+
+    def currentIndex(self) -> int:
+        return self.traka.currentIndex()
+
+    def widget(self, i: int) -> QWidget:
+        return self.stog.widget(i)
+
+
 class KarticaKomponente(QFrame):
     """Kartica statusa jedne komponente (slajd 18)."""
 
@@ -97,11 +140,6 @@ class KarticaKomponente(QFrame):
         self._klik = klik
         self.setCursor(Qt.PointingHandCursor)
         self.setAttribute(Qt.WA_Hover, True)
-        sjena = QGraphicsDropShadowEffect(self)
-        sjena.setBlurRadius(18)
-        sjena.setOffset(0, 3)
-        sjena.setColor(QColor(15, 39, 66, 40))
-        self.setGraphicsEffect(sjena)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 10, 12, 10)
         lay.setSpacing(2)
@@ -118,6 +156,7 @@ class KarticaKomponente(QFrame):
         self.vrijednosti.setStyleSheet("font-size: 15pt; font-weight: 700;")
         self.detalj = QLabel()
         self.detalj.setObjectName("sitno")
+        self.detalj.setWordWrap(True)
         self.razlog = QLabel()
         self.razlog.setWordWrap(True)
         self.razlog.setStyleSheet("font-size: 8.5pt; color: #334155;")
@@ -128,10 +167,12 @@ class KarticaKomponente(QFrame):
 
     def postavi(self, r: RezultatKomponente | None, odabrana: bool):
         boja = r.status.boja if r else "#9aa8b8"
+        pozadina = (f"qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {_svijetla(boja, 0.13)}, stop:0.55 white, stop:1 white)")
         self.setStyleSheet(
-            f"KarticaKomponente {{ background: white; border: {'2px solid #0f2742' if odabrana else '1px solid #d6dde6'};"
-            f" border-left: 8px solid {boja}; border-radius: 10px; }}"
-            f"KarticaKomponente:hover {{ background: #f5fbfb; border-color: {stil.TEAL}; border-left: 8px solid {boja}; }}")
+            f"KarticaKomponente {{ background: {pozadina}; border: {'2px solid ' + boja if odabrana else '1px solid #d6dde6'};"
+            f" border-left: 8px solid {boja}; border-radius: 12px; }}"
+            f"KarticaKomponente:hover {{ border: 2px solid {boja}; border-left: 8px solid {boja}; }}")
+        self.naslov.setStyleSheet(f"font-size: 12pt; font-weight: 800; color: {BOJA_KOMPONENTE.get(self.kid, stil.NAVY)};")
         if r is None:
             self.naslov.setText(f"{self.kid}  {KRATKI_MATERIJAL.get(self.kid, '')}")
             self.status.setText("NEMA PODATAKA")
@@ -184,8 +225,7 @@ class GlavniProzor(QMainWindow):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         lay.addWidget(self._zaglavlje())
-        self.kartice = QTabWidget()
-        self.kartice.setDocumentMode(True)
+        self.kartice = Kartice()
         self.kartice.addTab(self._kartica_komponente(), "Komponente")
         self.kartice.addTab(self._kartica_signali(), "Signali")
         self.kartice.addTab(self._kartica_prognoza(), "Prognoza")
@@ -193,7 +233,6 @@ class GlavniProzor(QMainWindow):
         self.kartice.addTab(self._kartica_uvoz(), "Izvješće o uvozu")
         self.kartice.addTab(self._kartica_povijest(), "Povijest izračuna")
         lay.addWidget(self.kartice)
-        self.kartice.currentChanged.connect(self._utapanje)
         self.setCentralWidget(korijen)
         for w in self.findChildren(QAbstractItemView):
             w.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
@@ -265,9 +304,29 @@ class GlavniProzor(QMainWindow):
 
     # ================================================================ komponente
     def _kartica_komponente(self) -> QWidget:
+        vanjski = QWidget()
+        vl = QVBoxLayout(vanjski)
+        vl.setContentsMargins(16, 14, 16, 16)
+        vl.setSpacing(12)
+        self.sazetak = QFrame()
+        self.sazetak.setObjectName("sazetak")
+        sl = QHBoxLayout(self.sazetak)
+        sl.setContentsMargins(18, 10, 18, 10)
+        sl.setSpacing(12)
+        self.sazetak_naslov = QLabel("Otvorite paket MATEA_STUDENTI_v1_0")
+        self.sazetak_naslov.setObjectName("sazetakNaslov")
+        sl.addWidget(self.sazetak_naslov, 1)
+        self.brojaci: dict[Status, QLabel] = {}
+        for st in (Status.PREGLED_SADA, Status.PREGLED_DO_MJESECA, Status.BEZ_PRELASKA_PRAGA, Status.NEMA_PROGNOZE):
+            lab = QLabel()
+            lab.setStyleSheet(f"background: {st.boja}; color: white; border-radius: 14px; padding: 5px 14px; font-weight: 700;")
+            self.brojaci[st] = lab
+            sl.addWidget(lab)
+        vl.addWidget(self.sazetak)
         w = QWidget()
+        vl.addWidget(w, 1)
         lay = QHBoxLayout(w)
-        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(16)
         lijevo, ll = _panel()
         ll.setContentsMargins(8, 8, 8, 8)
@@ -284,6 +343,7 @@ class GlavniProzor(QMainWindow):
 
         desno = QVBoxLayout()
         desno.setSpacing(10)
+        desno.setContentsMargins(0, 0, 12, 0)
         self.kartice_komp: dict[str, KarticaKomponente] = {}
         for kid in ("M01", "M02", "M03", "M04"):
             k = KarticaKomponente(kid, self._odaberi_i_otvori)
@@ -303,24 +363,19 @@ class GlavniProzor(QMainWindow):
         desno.addWidget(legenda)
         desno.addStretch()
         omot = QWidget()
+        omot.setObjectName("desniStupac")
         omot.setLayout(desno)
-        omot.setMinimumWidth(400)
-        omot.setMaximumWidth(470)
-        lay.addWidget(omot, 2)
-        return w
-
-    def _utapanje(self, i: int):
-        """Kratko i glatko pojavljivanje kartice pri promjeni (180 ms)."""
-        w = self.kartice.widget(i)
-        efekt = QGraphicsOpacityEffect(w)
-        w.setGraphicsEffect(efekt)
-        anim = QPropertyAnimation(efekt, b"opacity", w)
-        anim.setDuration(180)
-        anim.setStartValue(0.0)
-        anim.setEndValue(1.0)
-        anim.setEasingCurve(QEasingCurve.OutCubic)
-        anim.finished.connect(lambda: w.setGraphicsEffect(None))
-        anim.start(QPropertyAnimation.DeleteWhenStopped)
+        # Klizni stupac: na manjim zaslonima kartice i legenda zadržavaju punu visinu (bez zgnječenog teksta).
+        klizac = QScrollArea()
+        klizac.setWidget(omot)
+        klizac.setWidgetResizable(True)
+        klizac.setFrameShape(QFrame.NoFrame)
+        klizac.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        klizac.setStyleSheet("QScrollArea, QWidget#desniStupac { background: transparent; }")
+        klizac.setMinimumWidth(420)
+        klizac.setMaximumWidth(490)
+        lay.addWidget(klizac, 2)
+        return vanjski
 
     def _odaberi_i_otvori(self, kid: str):
         self.odaberi_komponentu(kid)
@@ -332,8 +387,14 @@ class GlavniProzor(QMainWindow):
         grupa = QButtonGroup(self)
         grupa.setExclusive(True)
         for kid in ("M01", "M02", "M03", "M04"):
-            b = QPushButton(f"{kid}  {KRATKI_MATERIJAL[kid]}")
+            b = QPushButton(f"●  {kid}  {KRATKI_MATERIJAL[kid]}")
             b.setObjectName("segment")
+            bk = BOJA_KOMPONENTE[kid]
+            b.setStyleSheet(
+                f"QPushButton#segment {{ color: {bk}; background: white; border: 1px solid #d6dde6; padding: 7px 18px;"
+                f" font-weight: 800; }}"
+                f"QPushButton#segment:hover:!checked {{ background: {_svijetla(bk, 0.10)}; border-color: {bk}; }}"
+                f"QPushButton#segment:checked {{ color: white; background: {bk}; border-color: {bk}; }}")
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=kid: self.odaberi_komponentu(k))
@@ -663,6 +724,23 @@ class GlavniProzor(QMainWindow):
                 pod = f"zadnji Lkor {_f(r.zadnji_Lkor)} dB · prag {_f(r.prag)} dB"
             oznake[kid] = (r.status.boja, r.kratki_status, pod)
         self.habitat.postavi_oznake(oznake)
+        nazivi = {Status.PREGLED_SADA: "pregled sada", Status.PREGLED_DO_MJESECA: "pregled do roka",
+                  Status.BEZ_PRELASKA_PRAGA: "bez prelaska praga", Status.NEMA_PROGNOZE: "nema prognoze"}
+        for st, lab in self.brojaci.items():
+            n = sum(1 for r in self.rezultati.values() if r.status == st)
+            lab.setText(f"{n}  {nazivi[st]}")
+            lab.setVisible(bool(self.rezultati))
+        if self.rezultati:
+            hitno = [r for r in self.rezultati.values() if r.status in (Status.PREGLED_SADA, Status.PREGLED_DO_MJESECA)]
+            if hitno:
+                prvi = min(hitno, key=lambda r: r.rok or "0000")
+                self.sazetak_naslov.setText(
+                    f"<span style='font-size:13pt; font-weight:800'>Najraniji pregled: {prvi.kid} – {html.escape(prvi.preporuka)}</span>"
+                    f"<br><span style='color:#c9d6e6'>{self.scenarij.opis if self.scenarij else ''} · klik na komponentu za detalje</span>")
+            else:
+                self.sazetak_naslov.setText(
+                    "<span style='font-size:13pt; font-weight:800'>Model ne predviđa prelazak praga ni za jednu komponentu</span>"
+                    f"<br><span style='color:#c9d6e6'>{self.scenarij.opis if self.scenarij else ''} · to nije potvrda sigurnosti</span>")
         self.odaberi_komponentu(self.kid)
         self._popuni_izvjesce()
         self._popuni_izvore()
