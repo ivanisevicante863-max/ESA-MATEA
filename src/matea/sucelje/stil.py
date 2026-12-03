@@ -1,0 +1,86 @@
+"""Vizualni stil aplikacije (boje prema nastavnikovom oglednom nadzornom prikazu)."""
+
+NAVY = "#0f2742"
+NAVY_2 = "#16365a"
+TEAL = "#12a596"
+NARANCASTA = "#f07c1e"
+POZADINA = "#eef2f6"
+KARTICA = "#ffffff"
+RUB = "#d6dde6"
+TEKST = "#13263d"
+TEKST_2 = "#5b6b7f"
+
+BOJA_PRIHVACEN = "#2e7d32"
+BOJA_ISKLJUCEN = "#b45309"
+BOJA_IZDVOJEN = "#c62828"
+
+QSS = f"""
+QMainWindow, QWidget#korijen {{ background: {POZADINA}; }}
+QWidget {{ font-family: 'Segoe UI', 'Helvetica Neue', Arial; font-size: 10pt; color: {TEKST}; }}
+
+QFrame#zaglavlje {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {NAVY}, stop:1 {NAVY_2});
+                    border-bottom: 3px solid {TEAL}; }}
+QLabel#logo {{ color: {TEAL}; font-size: 20pt; font-weight: 800; letter-spacing: 2px; }}
+QLabel#logo2 {{ color: white; font-size: 20pt; font-weight: 300; letter-spacing: 2px; }}
+QLabel#podnaslov {{ color: #c9d6e6; font-size: 9.5pt; }}
+QLabel#oznakaPodataka {{ color: #ffd7b0; background: rgba(240,124,30,0.18); border: 1px solid {NARANCASTA};
+                         border-radius: 4px; padding: 2px 8px; font-size: 8.5pt; font-weight: 600; }}
+QLabel#profil {{ color: #c9d6e6; font-size: 9pt; }}
+QFrame#zaglavlje QLabel#oznakaScen {{ color: #c9d6e6; font-size: 9pt; }}
+QFrame#zaglavlje QComboBox {{ background: rgba(255,255,255,0.08); color: white; border: 1px solid #3c5b80;
+                               border-radius: 6px; padding: 4px 10px; min-width: 190px; }}
+QFrame#zaglavlje QComboBox QAbstractItemView {{ background: white; color: {TEKST}; selection-background-color: {TEAL}; }}
+QFrame#zaglavlje QPushButton {{ background: rgba(255,255,255,0.08); color: white; border: 1px solid #3c5b80;
+                                 border-radius: 6px; padding: 6px 14px; font-weight: 600; }}
+QFrame#zaglavlje QPushButton:hover {{ background: rgba(18,165,150,0.35); border-color: {TEAL}; }}
+QFrame#zaglavlje QPushButton#glavni {{ background: {TEAL}; border-color: {TEAL}; }}
+QFrame#zaglavlje QPushButton#glavni:hover {{ background: #18bfae; }}
+QFrame#zaglavlje QPushButton:disabled {{ color: #7f93ab; border-color: #2a4566; background: transparent; }}
+
+QTabWidget::pane {{ border: none; background: {POZADINA}; }}
+QTabBar {{ background: {NAVY}; }}
+QTabBar::tab {{ background: {NAVY}; color: #aebfd3; padding: 9px 20px; border: none; font-weight: 600; }}
+QTabBar::tab:selected {{ color: white; border-bottom: 3px solid {NARANCASTA}; }}
+QTabBar::tab:hover {{ color: white; }}
+
+QFrame.panel, QFrame#panel {{ background: {KARTICA}; border: 1px solid {RUB}; border-radius: 10px; }}
+QLabel.naslovPanela, QLabel#naslovPanela {{ font-size: 11pt; font-weight: 700; color: {NAVY}; }}
+QLabel#sitno {{ color: {TEKST_2}; font-size: 8.5pt; }}
+
+QPushButton#segment {{ background: white; border: 1px solid {RUB}; padding: 6px 16px; font-weight: 700; color: {NAVY}; }}
+QPushButton#segment:checked {{ background: {NAVY}; color: white; border-color: {NAVY}; }}
+QPushButton#segment:hover:!checked {{ border-color: {TEAL}; }}
+QPushButton#veza {{ background: transparent; border: none; color: {TEAL}; font-weight: 700; text-align: left; }}
+QPushButton#veza:hover {{ text-decoration: underline; }}
+
+QTableWidget, QTreeWidget, QTextBrowser {{ background: white; border: 1px solid {RUB}; border-radius: 8px;
+                                         gridline-color: #edf0f4; selection-background-color: #d7f2ef;
+                                         selection-color: {TEKST}; alternate-background-color: #f7f9fb; }}
+QHeaderView::section {{ background: #f1f4f8; color: {TEKST_2}; border: none; border-bottom: 1px solid {RUB};
+                        padding: 5px 6px; font-weight: 600; }}
+QStatusBar {{ background: {NAVY}; color: #c9d6e6; }}
+QStatusBar QLabel {{ color: #c9d6e6; }}
+QToolTip {{ background: {NAVY}; color: white; border: 1px solid {TEAL}; padding: 4px; }}
+QSplitter::handle {{ background: {POZADINA}; }}
+"""
+
+
+def mpl_stil():
+    import matplotlib as mpl
+    mpl.rcParams.update({
+        "font.family": ["Segoe UI", "DejaVu Sans"],
+        "font.size": 9,
+        "axes.edgecolor": "#9aa8b8",
+        "axes.labelcolor": TEKST,
+        "axes.titleweight": "bold",
+        "axes.titlesize": 10.5,
+        "axes.titlecolor": NAVY,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "xtick.color": TEKST_2,
+        "ytick.color": TEKST_2,
+        "grid.color": "#e3e8ee",
+        "figure.facecolor": "white",
+        "legend.frameon": False,
+        "legend.fontsize": 8.5,
+    })

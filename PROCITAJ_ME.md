@@ -1,19 +1,40 @@
-# MATEA – aplikacija (v0.1.0, prvi inkrement)
+# MATEA analitika – aplikacija v0.2.0
 
-Prvi korak prototipa prema specifikaciji v0.5: **uvoz paketa, provjera parova JSON ↔ CSV i prikaz ultrazvučnog signala**.
-Analiza signala (A, L, Lkor), model i prognoza dolaze u sljedećim inkrementima.
+Grafička aplikacija prema zadatku *MATEA_ZADATAK.pptx* i paketu **MATEA_STUDENTI_v1_0**: uvoz i provjera
+podataka, analiza ultrazvučnih signala, model opterećenja, trend, provjera modela, prognoza za 2034. i
+obrazložena preporuka pregleda za komponente M01–M04 lunarnog habitata.
 
 ## Što radi
-- Odabir mape paketa `MATEA_STUDENTI_v1_0` (paket se ne kopira i ne mijenja – E-NF02).
-- Prije uvoza provjerava profil (E-F08): uvozi samo *Istraživač*. Profil se zadaje u `konfiguracija.json`.
-- Učitava samo `podaci/povijest` (144 para) i `podaci/reference` (4 para) – E-F09.
-- Svaki JSON mora imati svoj CSV (`signal_datoteka`), a svaki CSV svoj JSON. Neupareni se izdvajaju (`NEDOSTAJE_CSV`, `BEZ_JSON`).
-- Provjera CSV-a (E-F10): zaglavlje, 2 broja po retku, konačni brojevi, vrijeme strogo raste, mreža 1 001 točka 0–40 µs. Pogreška navodi kod i broj retka.
-- Provjere JSON-a prema tablici 6.4: *izdvojen* (ne ulazi u aplikaciju) ili *isključen* (vidljiv, ne ulazi u model), uvijek s kodom i tekstom.
-- Prikaz signala (vrijeme [µs], amplituda [V]) s označenim prozorom odjeka komponente iz `pravila_analize.json`, stanje pregleda i tablica metapodataka.
-- Kartica *Izvješće o uvozu*: broj parova, isključeni i izdvojeni s razlozima.
+- **Komponente** – slika habitata iz paketa (`vizuali/habitat_M01_M04.png`) s klikabilnim statusom svake
+  komponente i četiri kartice statusa (zeleno / narančasto / crveno / sivo, uvijek i tekstom).
+- **Signali** – tablica pregleda odabrane komponente (T, A, t, L, Lkor, Nekv, stanje), izvorni signal s
+  prozorom odjeka, točkom A i referencom za usporedbu, metapodaci JSON-a. Izdvojeni par umjesto grafa
+  prikazuje razlog (kod, datoteka, broj retka).
+- **Prognoza** – povijesni Lkor (skup za prilagodbu i provjerni skup), pravac `Lkor = a + b·Nekv`, 12 mjeseci
+  prognoze, prag, rok i panel „Zašto preporuka?” (a, b, MAE, broj mjerenja, razdoblje prilagodbe, upozorenje o ekstrapolaciji).
+- **Izvori temperature** – odabrani scenarij (osnovni, blaži, pojačani), mjesečna tablica i jasno razdvajanje
+  stvarnih NASA/LRO izvora od modeliranih podataka.
+- **Izvješće o uvozu** i **Povijest izračuna** – svaki izračun (uvoz, promjena scenarija, novi pregled) sprema se
+  i nikad ne prepisuje.
+- **Novi pregled…** – novi JSON/CSV par se provjerava (isti primjerak, razdoblje počinje dan nakon zadnjeg)
+  i kopira u radnu pohranu; izvornik paketa se ne mijenja.
+- **Izvoz izvješća** – HTML (za čitanje i ispis u PDF) i CSV s datumom izračuna, scenarijem, verzijom pravila,
+  korištenim mjerenjima, a, b, MAE i mjesečnim vrijednostima.
 
-Na paketu v1.0: 144 + 4 para, 140 valjanih, 4 isključena (nevaljana kvaliteta), 0 izdvojenih – isto kao `provjeri_paket.py`.
+Rezultat na paketu v1.0 i osnovnom scenariju (isto kao nastavnikov ogledni prikaz, slajd 18):
+
+| Komponenta | Status | Lkor zadnji → prosinac 2034. | Prag |
+|---|---|---|---|
+| M01 aluminij | bez prelaska praga | 0,79 → 1,16 dB | 6,00 dB |
+| M02 CFRP | **pregled do početka ožujka 2034.** (rok 2034-03-01) | 2,42 → 4,80 dB | 3,00 dB |
+| M03 titanij | bez prelaska praga | 0,51 → 0,74 dB | 4,00 dB |
+| M04 regolit | bez prelaska praga | 1,58 → 2,80 dB | 5,00 dB |
+
+Blaži scenarij pomiče M02 na kolovoz 2034., pojačani na veljaču 2034.
+
+## Radna pohrana
+Sve što aplikacija zapisuje ide u `%USERPROFILE%\MATEA_radna_pohrana` (ili mapu iz varijable `MATEA_RADNA_POHRANA`):
+`izracuni\` (povijest izračuna), `novi_pregledi\` (kopije novih događaja), `izvoz\` (izvješća).
 
 ## Pokretanje (macOS)
 ```bash
@@ -41,8 +62,8 @@ Pri instalaciji s python.org uključite *py launcher*. Nakon instalacije otvorit
 .\pokreni.bat C:\HKS\MATEA_STUDENTI_v1_0
 ```
 Prvo pokretanje stvara okruženje u `%USERPROFILE%\venvs\matea` i instalira zaključane verzije
-(~400 MB, nekoliko minuta). Sljedeća pokretanja su odmah. Bez argumenta prozor se otvara prazan,
-a mapu paketa birate gumbom **Odaberi mapu paketa…** (dijalog kreće iz osobne mape).
+(~400 MB, nekoliko minuta). Sljedeća pokretanja su odmah. Bez argumenta otvara se zadnji korišteni paket; prvi put mapu birate gumbom **Otvori paket…**
+(može se odabrati i vanjska mapa raspakiranog ZIP-a).
 `pokreni.bat` se sam prebaci u mapu aplikacije, pa se uvijek čita njezin `konfiguracija.json`.
 
 **Ručno (ekvivalent skripte):**
@@ -64,28 +85,36 @@ Namjerno se ne koristi `Activate.ps1` (PowerShell ga često blokira zbog *execut
 - Aplikacija uvijek koristi svijetlu temu (Fusion), da oznake stanja ostanu čitljive i u tamnoj temi Windowsa.
 
 ## Testovi
-```bash
-MATEA_PAKET=~/Desktop/proging/MATEA_STUDENTI_v1_0 python -m pytest -q
+```powershell
+$env:MATEA_PAKET="C:\HKS\MATEA_STUDENTI_v1_0"
+& $env:USERPROFILEenvs\matea\Scripts\python.exe -m pytest -v
 ```
-(Windows: `$env:MATEA_PAKET="C:\HKS\MATEA_STUDENTI_v1_0"; python -m pytest -q`)
-
-Testovi pokrivaju T01-a (144 + 4, 140 valjanih, 4 isključena), izolirane ulaze T01–T14 iz `testovi/OCEKIVANJA_UVOZA.json`,
-E-F08 (Voditeljica), uparivanje JSON ↔ CSV, broj retka u poruci i nepromijenjen izvornik (SHA-256).
+54 testa (zadnji rezultat u `docs/rezultati_testova.txt`, 54/54 prolazi): uvoz (T01, izolirani T01–T14, E-F08,
+uparivanje, E-NF02) i analiza – T02 maksimum u prozoru i izjednačenje, T03 L i Lkor, T04 ΔNekv, javni testovi
+iz `TESTOVI_RACUNA.json`, PROG-M02 (ožujak), T05 A = 0 i premalo podataka, T06 MAE > 0,30 dB, b < 0, b kao
+numerička nula, granica ≥ praga, pregled sada bez prognoze, nevaljan UT zadržava cikluse, praznina izloženosti,
+promjena primjerka, temperatura izvan raspona, rezultati slajda 18, promjena scenarija, ponovljivost,
+čuvanje povijesti izračuna, izvoz, novi pregled i konfiguracija.
 
 ## Struktura
 ```
 src/matea/
   model.py            Pregled, Signal, Nalaz, kodovi i stanja
   provjera.py         provjera jednog para JSON + CSV
-  uvoz_paketa.py      uvoz paketa, uparivanje, izvješće
-  konfiguracija.py    aktivni profil (testna konfiguracija)
-  sucelje/            PySide6 + matplotlib prozor
-tests/test_uvoz.py
+  uvoz_paketa.py      uvoz paketa, uparivanje, izvješće o uvozu
+  analiza.py          A, t, L, Lkor, Nekv, OLS, MAE, prognoza, prag i preporuka
+  scenarij.py         učitavanje i provjera temperaturnog scenarija
+  radna_pohrana.py    povijest izračuna i novi pregledi (izvan paketa)
+  izvoz.py            HTML i CSV izvješće
+  konfiguracija.py    aktivni profil (iz mape aplikacije)
+  sucelje/            PySide6 + matplotlib: glavni_prozor, habitat, stil
+tests/test_uvoz.py, tests/test_analiza.py
 ```
 
 ## Profil
-`konfiguracija.json` u mapi iz koje se pokreće aplikacija:
+`konfiguracija.json` u mapi aplikacije (ne u trenutnoj radnoj mapi):
 ```json
 {"aktivni_profil": "Istrazivac"}
 ```
-Za *Voditeljica* uvoz se odbija porukom „Profil nema pravo uvoza”.
+Za *Voditeljica* uvoz se odbija porukom „Profil nema pravo uvoza”. Neispravna datoteka više ne ruši
+aplikaciju: javlja se poruka i aplikacija radi bez prava uvoza.
