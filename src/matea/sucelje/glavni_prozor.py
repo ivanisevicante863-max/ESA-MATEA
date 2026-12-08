@@ -13,7 +13,7 @@ from pathlib import Path
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
-from PySide6.QtCore import QSettings, Qt, QUrl
+from PySide6.QtCore import QSettings, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QDesktopServices, QFont, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QButtonGroup, QListView, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout,
@@ -34,7 +34,7 @@ from ..radna_pohrana import (
 )
 from ..scenarij import Scenarij, pronadi_scenarije, ucitaj_scenarij
 from ..uvoz_paketa import NemaPravaUvoza, NeispravanPaket, uvezi_paket
-from . import stil
+from . import stil, tema
 from .habitat import HabitatWidget
 
 BOJE_STANJA = {
@@ -70,6 +70,7 @@ def _ravnaj(podaci: dict, prefiks: str = "") -> list[tuple[str, str]]:
 def _panel(naslov: str | None = None) -> tuple[QFrame, QVBoxLayout]:
     okvir = QFrame()
     okvir.setObjectName("panel")
+    tema.ostakli(okvir)
     lay = QVBoxLayout(okvir)
     lay.setContentsMargins(14, 12, 14, 12)
     lay.setSpacing(8)
@@ -86,7 +87,7 @@ def _stavka(tekst: str, desno: bool = False, boja: str | None = None, podebljano
     if desno:
         s.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
     if boja:
-        s.setForeground(QBrush(QColor(boja)))
+        s.setForeground(QBrush(QColor(tema.b(boja))))
     if podebljano:
         f = s.font()
         f.setBold(True)
@@ -131,6 +132,45 @@ class Kartice(QWidget):
         return self.stog.widget(i)
 
 
+class KarticeStaklo(QStackedWidget):
+    """Tema staklo: isti API kao Kartice (addTab, setCurrentIndex, currentIndex, widget),
+    a stranice se biraju gumbima u bočnoj traci."""
+
+    promjena = Signal(int, str)
+
+    def __init__(self, raspored_gumba: QVBoxLayout):
+        super().__init__()
+        self._raspored = raspored_gumba
+        self._grupa = QButtonGroup(self)
+        self._grupa.setExclusive(True)
+        self._nazivi: list[str] = []
+
+    def addTab(self, w: QWidget, naslov: str, ikona: str = ""):
+        i = self.count()
+        self.addWidget(w)
+        b = QPushButton(naslov)
+        b.setObjectName("nav")
+        b.setCheckable(True)
+        b.setCursor(Qt.PointingHandCursor)
+        if ikona:
+            b.setIcon(tema.ikona(ikona))
+            b.setIconSize(QSize(20, 20))
+        b.clicked.connect(lambda _=False, i=i: self.setCurrentIndex(i))
+        self._grupa.addButton(b, i)
+        self._raspored.addWidget(b)
+        self._nazivi.append(naslov)
+        if i == 0:
+            b.setChecked(True)
+
+    def setCurrentIndex(self, i: int):
+        super().setCurrentIndex(i)
+        b = self._grupa.button(i)
+        if b is not None:
+            b.setChecked(True)
+        if 0 <= i < len(self._nazivi):
+            self.promjena.emit(i, self._nazivi[i])
+
+
 class KarticaKomponente(QFrame):
     """Kartica statusa jedne komponente (slajd 18)."""
 
@@ -161,11 +201,53 @@ class KarticaKomponente(QFrame):
         self.razlog.setWordWrap(True)
         self.razlog.setStyleSheet("font-size: 8.5pt; color: #334155;")
         lay.addWidget(self.vrijednosti)
+        self.mjerac = None
+        if tema.staklo():
+            self.mjerac = tema.Mjerac()
+            self.mjerac.setToolTip("Traka: zadnji Lkor (puno) → prognoza krajem godine (svjetlije); crvena crta je prag.")
+            lay.addWidget(self.mjerac)
+            tema.ostakli(self, 18, lebdenje=True)
         lay.addWidget(self.detalj)
         lay.addWidget(self.razlog)
         self.postavi(None, False)
 
+    def _postavi_staklo(self, r: RezultatKomponente | None, odabrana: bool):
+        boja = r.status.boja if r else "#9aa8b8"
+        self.setStyleSheet("KarticaKomponente { background: transparent; border: none; }")
+        rub = {Status.PREGLED_SADA: "#ff7a7a", Status.PREGLED_DO_MJESECA: "#ff9f43"}.get(r.status if r else None)
+        if rub is None and odabrana:
+            rub = "#c8ffffff"
+        self.setProperty("staklo_rub", rub)
+        self.setProperty("staklo_naglasak", tema.b(boja))
+        self.setProperty("staklo_jacina", 1.7 if odabrana else 1.0)
+        self.naslov.setStyleSheet(f"font-size: 12pt; font-weight: 800; color: {tema.b(BOJA_KOMPONENTE.get(self.kid, stil.NAVY))};")
+        self.status.setStyleSheet(f"font-size: 8.5pt; font-weight:700; padding:3px 9px; border-radius:11px; {tema.ispuna(boja)}")
+        self.vrijednosti.setStyleSheet(f"font-size: 15pt; font-weight: 700; color: {tema.TEKST};")
+        self.razlog.setStyleSheet("font-size: 8.5pt; color: #d5dee8;")
+        if r is None:
+            self.naslov.setText(f"{self.kid}  {KRATKI_MATERIJAL.get(self.kid, '')}")
+            self.status.setText("NEMA PODATAKA")
+            self.vrijednosti.setText("—")
+            self.detalj.setText("Odaberite mapu paketa.")
+            self.razlog.setText("")
+            self.mjerac.postavi(None, None, None, boja)
+        else:
+            self.naslov.setText(f"{self.kid}  {r.komponenta.get('naziv', '')}")
+            self.status.setText(r.kratki_status)
+            if r.L_kraj is not None:
+                self.vrijednosti.setText(f"{_f(r.zadnji_Lkor)} → {_f(r.L_kraj)} dB")
+            else:
+                self.vrijednosti.setText(f"{_f(r.zadnji_Lkor)} dB")
+            mae = f" · MAE {_f(r.MAE, 3)} dB" if r.MAE is not None else ""
+            self.detalj.setText(f"Prag: {_f(r.prag)} dB · {r.n_valjanih} valjanih mjerenja{mae} · {r.komponenta.get('materijal', '')}")
+            self.razlog.setText(f"<b>{html.escape(r.preporuka)}.</b> {html.escape(r.razlog)}")
+            self.mjerac.postavi(r.zadnji_Lkor, r.L_kraj, r.prag, tema.b(boja))
+        self.update()
+
     def postavi(self, r: RezultatKomponente | None, odabrana: bool):
+        if self.mjerac is not None:
+            self._postavi_staklo(r, odabrana)
+            return
         boja = r.status.boja if r else "#9aa8b8"
         pozadina = (f"qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {_svijetla(boja, 0.13)}, stop:0.55 white, stop:1 white)")
         self.setStyleSheet(
@@ -200,7 +282,14 @@ class KarticaKomponente(QFrame):
 class GlavniProzor(QMainWindow):
     def __init__(self, profil: Profil, pocetna_mapa: Path | None = None, upozorenje: str | None = None):
         super().__init__()
-        stil.mpl_stil()
+        tema.postavi(*tema.ucitaj_postavke())
+        if tema.staklo():
+            tema.mpl_stil()
+            tema.primijeni_paletu(QApplication.instance())
+            for st in list(BOJE_STANJA):
+                BOJE_STANJA[st] = QColor(tema.b(BOJE_STANJA[st].name()))
+        else:
+            stil.mpl_stil()
         self.profil = profil
         self.upozorenje_konfiguracije = upozorenje
         self.izvjesce: IzvjesceUvoza | None = None
@@ -217,6 +306,9 @@ class GlavniProzor(QMainWindow):
 
         self.setWindowTitle(f"MATEA analitika v{__version__}   [profil: {profil.naziv}]")
         self.resize(1440, 900)
+        if tema.staklo():
+            self._izgradi_staklo()
+            return
         self.setStyleSheet(stil.QSS)
 
         korijen = QWidget()
@@ -240,6 +332,155 @@ class GlavniProzor(QMainWindow):
         self.statusBar().showMessage("Odaberite mapu paketa MATEA_STUDENTI_v1_0.")
         self._osvjezi_sve()
         self._popuni_povijest()
+
+    # ================================================================ tema staklo
+    def _izgradi_staklo(self):
+        """Isti sadržaj i logika kao klasični prozor; drugačiji okvir: bočna staklena traka,
+        gornja traka po ekranu i plutajuća statusna pilula."""
+        self.setStyleSheet(tema.QSS)
+        korijen = tema.Pozadina()
+        lay = QHBoxLayout(korijen)
+        lay.setContentsMargins(16, 16, 16, 14)
+        lay.setSpacing(16)
+        lay.addWidget(self._bocna_traka())
+        desno = QVBoxLayout()
+        desno.setContentsMargins(0, 0, 0, 0)
+        desno.setSpacing(6)
+        desno.addWidget(self._gornja_traka())
+        self.kartice = KarticeStaklo(self.navigacija)
+        self.kartice.promjena.connect(lambda _i, naslov: self.naslov_ekrana.setText(naslov))
+        self.kartice.addTab(self._kartica_komponente(), "Komponente", "komponente")
+        self.kartice.addTab(self._kartica_signali(), "Signali", "signali")
+        self.kartice.addTab(self._kartica_prognoza(), "Prognoza", "prognoza")
+        self.kartice.addTab(self._kartica_izvori(), "Izvori temperature", "izvori")
+        self.kartice.addTab(self._kartica_uvoz(), "Izvješće o uvozu", "uvoz")
+        self.kartice.addTab(self._kartica_povijest(), "Povijest izračuna", "povijest")
+        desno.addWidget(self.kartice, 1)
+        pilula = QFrame()
+        pilula.setObjectName("statusPilula")
+        tema.ostakli(pilula, 15)
+        pl = QHBoxLayout(pilula)
+        pl.setContentsMargins(14, 6, 14, 6)
+        pl.setSpacing(8)
+        tocka = QLabel("●")
+        tocka.setStyleSheet(f"color: {tema.TEAL_SVIJETLA}; font-size: 8pt;")
+        self.status_tekst = QLabel()
+        self.status_tekst.setObjectName("statusTekst")
+        self.status_tekst.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        pl.addWidget(tocka)
+        pl.addWidget(self.status_tekst, 1)
+        desno.addWidget(pilula)
+        lay.addLayout(desno, 1)
+        self.setCentralWidget(korijen)
+        # Logika i dalje piše u statusBar(); pilula prikazuje istu poruku.
+        self.statusBar().messageChanged.connect(self.status_tekst.setText)
+        self.statusBar().hide()
+        for w in self.findChildren(QAbstractItemView):
+            w.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+            w.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.statusBar().showMessage("Odaberite mapu paketa MATEA_STUDENTI_v1_0.")
+        self._osvjezi_sve()
+        self._popuni_povijest()
+
+    def _bocna_traka(self) -> QFrame:
+        b = QFrame()
+        b.setObjectName("bocna")
+        b.setFixedWidth(236)
+        tema.ostakli(b, 22, sjena=True)
+        lay = QVBoxLayout(b)
+        lay.setContentsMargins(16, 22, 14, 18)
+        lay.setSpacing(4)
+        logo = QLabel("MATEA")
+        logo.setObjectName("logo")
+        logo2 = QLabel("Analitika")
+        logo2.setObjectName("logo2")
+        pod = QLabel("Lunarni habitat · nadzor komponenata M01–M04")
+        pod.setObjectName("bocnaPodnaslov")
+        pod.setWordWrap(True)
+        for w in (logo, logo2):
+            w.setContentsMargins(4, 0, 0, 0)
+            lay.addWidget(w)
+        pod.setContentsMargins(4, 4, 0, 0)
+        lay.addWidget(pod)
+        lay.addSpacing(18)
+        self.navigacija = QVBoxLayout()
+        self.navigacija.setSpacing(4)
+        lay.addLayout(self.navigacija)
+        lay.addStretch()
+        crta = QFrame()
+        crta.setFixedHeight(1)
+        crta.setStyleSheet("background: rgba(255,255,255,0.16); border: none;")
+        lay.addWidget(crta)
+        lay.addSpacing(8)
+        nas = QLabel("PROFIL I PAKET")
+        nas.setObjectName("bocnaInfoNaslov")
+        nas.setContentsMargins(4, 0, 0, 0)
+        lay.addWidget(nas)
+        self.bocna_info = QLabel()
+        self.bocna_info.setObjectName("bocnaInfo")
+        self.bocna_info.setWordWrap(True)
+        self.bocna_info.setTextFormat(Qt.RichText)
+        self.bocna_info.setContentsMargins(4, 2, 0, 0)
+        lay.addWidget(self.bocna_info)
+        return b
+
+    def _osvjezi_bocnu(self):
+        iz = self.izvjesce
+        pravo = "smije uvoziti" if self.profil.smije_uvoziti else "bez prava uvoza"
+        retci = [f"<b style='color:{tema.TEKST}'>Profil:</b> {html.escape(self.profil.naziv)} ({pravo})"]
+        if iz is not None:
+            retci += [f"<b style='color:{tema.TEKST}'>Paket:</b> {html.escape(str(iz.pravila.get('paket_id')))}",
+                      f"<b style='color:{tema.TEKST}'>Pravila:</b> v{html.escape(str(iz.pravila.get('verzija_pravila')))}"
+                      f" · presjek {html.escape(str(iz.pravila.get('presjek_povijesti')))}"]
+        else:
+            retci.append("Paket nije učitan.")
+        retci.append(f"<span style='color:{tema.TEKST_2}'>MATEA v{__version__}</span>")
+        self.bocna_info.setText("<br>".join(retci))
+
+    def _gornja_traka(self) -> QWidget:
+        z = QWidget()
+        z.setObjectName("gornja")
+        vl = QVBoxLayout(z)
+        vl.setContentsMargins(6, 0, 2, 0)
+        vl.setSpacing(2)
+        lay = QHBoxLayout()
+        lay.setSpacing(10)
+        self.naslov_ekrana = QLabel("Komponente")
+        self.naslov_ekrana.setObjectName("naslovEkrana")
+        lay.addWidget(self.naslov_ekrana, 0, Qt.AlignVCenter)
+        lay.addStretch(1)
+        oznaka = QLabel("Sintetički nastavni podaci")
+        oznaka.setObjectName("oznakaPodataka")
+        oznaka.setToolTip("UT signali i temperature komponenti su sintetički/modelirani. NASA/LRO izvori daju samo kontekst.")
+        self.izbor_scenarija = QComboBox()
+        self.izbor_scenarija.setObjectName("scenarij")
+        self.izbor_scenarija.setToolTip("Temperaturni scenarij za 2034.")
+        popis = QListView()
+        popis.setObjectName("scenarijPopis")
+        self.izbor_scenarija.setView(popis)
+        self.izbor_scenarija.setCursor(Qt.PointingHandCursor)
+        self.izbor_scenarija.currentIndexChanged.connect(self._promjena_scenarija)
+        self.gumb_paket = QPushButton("Otvori paket…")
+        self.gumb_paket.clicked.connect(self.odaberi_mapu)
+        self.gumb_novi = QPushButton("Novi pregled…")
+        self.gumb_novi.setToolTip("Uvoz novog JSON/CSV para u radnu pohranu i ponovni izračun")
+        self.gumb_novi.clicked.connect(self.novi_pregled)
+        self.gumb_izvoz = QPushButton("Izvoz izvješća")
+        self.gumb_izvoz.setObjectName("glavni")
+        self.gumb_izvoz.clicked.connect(self.izvoz)
+        for w in (oznaka, self.izbor_scenarija, self.gumb_paket, self.gumb_novi, self.gumb_izvoz):
+            w.setCursor(Qt.PointingHandCursor)
+            lay.addWidget(w, 0, Qt.AlignVCenter)
+        if not self.profil.smije_uvoziti:
+            self.gumb_paket.setToolTip("Profil nema pravo uvoza")
+        vl.addLayout(lay)
+        self.podnaslov = QLabel("Paket nije učitan")
+        self.podnaslov.setObjectName("podnaslov")
+        self.podnaslov.setWordWrap(True)
+        self.podnaslov.setMinimumWidth(200)
+        self.podnaslov.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        vl.addWidget(self.podnaslov)
+        return z
 
     # ================================================================ zaglavlje
     def _zaglavlje(self) -> QFrame:
@@ -313,6 +554,7 @@ class GlavniProzor(QMainWindow):
         vl.setSpacing(12)
         self.sazetak = QFrame()
         self.sazetak.setObjectName("sazetak")
+        tema.ostakli(self.sazetak, 18)
         sl = QHBoxLayout(self.sazetak)
         sl.setContentsMargins(18, 10, 18, 10)
         sl.setSpacing(12)
@@ -325,7 +567,7 @@ class GlavniProzor(QMainWindow):
         self.brojaci: dict[Status, QLabel] = {}
         for st in (Status.PREGLED_SADA, Status.PREGLED_DO_MJESECA, Status.BEZ_PRELASKA_PRAGA, Status.NEMA_PROGNOZE):
             lab = QLabel()
-            lab.setStyleSheet(f"background: {st.boja}; color: white; border-radius: 14px; padding: 5px 14px; font-weight: 700;")
+            lab.setStyleSheet(f"{tema.ispuna(st.boja)} border-radius: 14px; padding: 5px 14px; font-weight: 700;")
             self.brojaci[st] = lab
             sl.addWidget(lab)
         vl.addWidget(self.sazetak)
@@ -336,7 +578,7 @@ class GlavniProzor(QMainWindow):
         lay.setSpacing(16)
         lijevo, ll = _panel()
         ll.setContentsMargins(8, 8, 8, 8)
-        self.habitat = HabitatWidget()
+        self.habitat = HabitatWidget(staklo=tema.staklo())
         self.habitat.odabrana.connect(self._odaberi_i_otvori)
         ll.addWidget(self.habitat, 1)
         self.napomena_habitata = QLabel(
@@ -362,7 +604,7 @@ class GlavniProzor(QMainWindow):
             (Status.BEZ_PRELASKA_PRAGA, "Model ne predviđa prelazak praga u scenariju (nije potvrda sigurnosti)."),
             (Status.NEMA_PROGNOZE, "Nema prihvatljive prognoze ili podataka – uz razlog."),
         ):
-            l = QLabel(f"<span style='color:{st.boja}; font-size:13pt'>●</span> <b>{st.naziv_boje}</b> – {tekst}")
+            l = QLabel(f"<span style='color:{tema.b(st.boja)}; font-size:13pt'>●</span> <b>{st.naziv_boje}</b> – {tekst}")
             l.setWordWrap(True)
             l.setStyleSheet("font-size: 8.5pt;")
             ll2.addWidget(l)
@@ -379,7 +621,7 @@ class GlavniProzor(QMainWindow):
         klizac.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         klizac.setStyleSheet("QScrollArea, QWidget#desniStupac { background: transparent; }")
         klizac.setMinimumWidth(420)
-        klizac.setMaximumWidth(490)
+        klizac.setMaximumWidth(tema.k(490, 540))
         lay.addWidget(klizac, 2)
         return vanjski
 
@@ -392,10 +634,34 @@ class GlavniProzor(QMainWindow):
         red.setSpacing(0)
         grupa = QButtonGroup(self)
         grupa.setExclusive(True)
+        kapsula = None
+        if tema.staklo():
+            # segmentirana kapsula: staklena podloga, odabrani segment svjetliji
+            kapsula = QFrame()
+            kapsula.setObjectName("segmentKapsula")
+            tema.ostakli(kapsula, 19)
+            kl = QHBoxLayout(kapsula)
+            kl.setContentsMargins(4, 4, 4, 4)
+            kl.setSpacing(2)
+            red.addWidget(kapsula)
         for kid in ("M01", "M02", "M03", "M04"):
             b = QPushButton(f"●  {kid}  {KRATKI_MATERIJAL[kid]}")
             b.setObjectName("segment")
             bk = BOJA_KOMPONENTE[kid]
+            if kapsula is not None:
+                b.setStyleSheet(
+                    f"QPushButton#segment {{ color: {tema.b(bk)}; background: transparent; border: 1px solid transparent;"
+                    f" border-radius: 15px; padding: 6px 16px; font-weight: 800; }}"
+                    f"QPushButton#segment:hover:!checked {{ background: rgba(255,255,255,0.08); }}"
+                    f"QPushButton#segment:checked {{ color: #ffffff; border: 1px solid rgba(255,255,255,0.42);"
+                    f" background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.32), stop:1 rgba(255,255,255,0.16)); }}")
+                b.setCheckable(True)
+                b.setCursor(Qt.PointingHandCursor)
+                b.clicked.connect(lambda _=False, k=kid: self.odaberi_komponentu(k))
+                grupa.addButton(b)
+                b.setProperty("kid", kid)
+                kl.addWidget(b)
+                continue
             b.setStyleSheet(
                 f"QPushButton#segment {{ color: {bk}; background: white; border: 1px solid #d6dde6; padding: 7px 18px;"
                 f" font-weight: 800; }}"
@@ -431,7 +697,7 @@ class GlavniProzor(QMainWindow):
 
         desno, dl = _panel()
         self.naslov_signala = QLabel("Nema odabranog pregleda")
-        self.naslov_signala.setStyleSheet(f"font-size: 12pt; font-weight: 700; color: {stil.NAVY};")
+        self.naslov_signala.setStyleSheet(f"font-size: 12pt; font-weight: 700; color: {tema.b(stil.NAVY)};")
         self.naslov_signala.setWordWrap(True)
         dl.addWidget(self.naslov_signala)
         self.stog_signala = QStackedWidget()
@@ -443,7 +709,11 @@ class GlavniProzor(QMainWindow):
         self.os_signal = self.fig_signal.add_subplot(111)
         self.platno_signal = FigureCanvasQTAgg(self.fig_signal)
         red_alat = QHBoxLayout()
-        red_alat.addWidget(NavigationToolbar2QT(self.platno_signal, self))
+        alati = NavigationToolbar2QT(self.platno_signal, self)
+        if tema.staklo():
+            tema.prozirno_platno(self.platno_signal)
+            tema.alatna_traka(alati)
+        red_alat.addWidget(alati)
         red_alat.addStretch()
         self.prikazi_ref = QCheckBox("Prikaži referencu")
         self.prikazi_ref.setChecked(True)
@@ -481,14 +751,18 @@ class GlavniProzor(QMainWindow):
         red, self.segmenti_prognoza = self._segmenti()
         lay.addLayout(red)
         self.naslov_prognoze = QLabel()
-        self.naslov_prognoze.setStyleSheet(f"font-size: 13pt; font-weight: 700; color: {stil.NAVY};")
+        self.naslov_prognoze.setStyleSheet(f"font-size: 13pt; font-weight: 700; color: {tema.b(stil.NAVY)};")
         lay.addWidget(self.naslov_prognoze)
         gore = QHBoxLayout()
         graf, gl = _panel()
         self.fig_prog = Figure(figsize=(8, 4), layout="constrained")
         self.os_prog = self.fig_prog.add_subplot(111)
         self.platno_prog = FigureCanvasQTAgg(self.fig_prog)
-        gl.addWidget(NavigationToolbar2QT(self.platno_prog, self))
+        alati = NavigationToolbar2QT(self.platno_prog, self)
+        if tema.staklo():
+            tema.prozirno_platno(self.platno_prog)
+            tema.alatna_traka(alati)
+        gl.addWidget(alati)
         gl.addWidget(self.platno_prog, 1)
         gore.addWidget(graf, 3)
 
@@ -565,6 +839,9 @@ class GlavniProzor(QMainWindow):
         lay = QVBoxLayout(w)
         lay.setContentsMargins(16, 16, 16, 16)
         self.izvjesce_tekst = QTextBrowser()
+        if tema.staklo():
+            tema.ostakli(self.izvjesce_tekst, 18)
+            self.izvjesce_tekst.document().setDocumentMargin(14)
         lay.addWidget(self.izvjesce_tekst)
         return w
 
@@ -750,6 +1027,8 @@ class GlavniProzor(QMainWindow):
         self.odaberi_komponentu(self.kid)
         self._popuni_izvjesce()
         self._popuni_izvore()
+        if tema.staklo():
+            self._osvjezi_bocnu()
         if self.upozorenje_konfiguracije:
             QMessageBox.warning(self, "Konfiguracija", self.upozorenje_konfiguracije)
             self.upozorenje_konfiguracije = None
@@ -782,7 +1061,7 @@ class GlavniProzor(QMainWindow):
             if not t.u_modelu:
                 s.setToolTip(8, t.razlog)
                 for c in range(8):
-                    s.setForeground(c, QBrush(QColor("#8a6d3b")))
+                    s.setForeground(c, QBrush(QColor(tema.b("#8a6d3b"))))
             if "novi_pregledi" in p.json_putanja.parts:
                 s.setText(0, p.pregled_id + "  (novi)")
             for c in range(2, 8):
@@ -835,10 +1114,10 @@ class GlavniProzor(QMainWindow):
         elif obj is not None:          # IzdvojenaDatoteka: razlog umjesto grafa
             self._trenutni_pregled = None
             rel = obj.putanja.relative_to(self.izvjesce.mapa) if self.izvjesce.mapa in obj.putanja.parents else obj.putanja
-            self.naslov_signala.setText(f"{obj.putanja.name}  ·  <span style='color:{stil.BOJA_IZDVOJEN}'>Izdvojeno · {obj.nalaz.kod}</span>")
+            self.naslov_signala.setText(f"{obj.putanja.name}  ·  <span style='color:{tema.b(stil.BOJA_IZDVOJEN)}'>Izdvojeno · {obj.nalaz.kod}</span>")
             self.naslov_signala.setTextFormat(Qt.RichText)
             self.izdvojeno_tekst.setHtml(
-                f"<h3 style='color:{stil.BOJA_IZDVOJEN}'>Par nije uvezen – graf se ne prikazuje</h3>"
+                f"<h3 style='color:{tema.b(stil.BOJA_IZDVOJEN)}'>Par nije uvezen – graf se ne prikazuje</h3>"
                 f"<p><b>Razlog:</b> {html.escape(obj.nalaz.tekst())}</p>"
                 f"<p><b>Datoteka:</b> {html.escape(str(rel))}</p>"
                 + (f"<p><b>Broj retka:</b> {obj.nalaz.redak}</p>" if obj.nalaz.redak else "")
@@ -860,17 +1139,17 @@ class GlavniProzor(QMainWindow):
         ax = self.os_signal
         ax.clear()
         if self.prikazi_ref.isChecked() and r and r.referenca is not None and r.referenca is not p and r.referenca.signal:
-            ax.plot(r.referenca.signal.vrijeme_us, r.referenca.signal.amplituda_V, lw=0.8, color="#b8c4d2",
+            ax.plot(r.referenca.signal.vrijeme_us, r.referenca.signal.amplituda_V, lw=0.8, color=tema.k("#b8c4d2", "#8f9fb4"),
                     label=f"referenca {r.referenca.pregled_id}")
-        ax.plot(s.vrijeme_us, s.amplituda_V, lw=0.9, color=stil.NAVY, label="RF signal")
+        ax.plot(s.vrijeme_us, s.amplituda_V, lw=0.9, color=tema.k(stil.NAVY, "#7ff0de"), label="RF signal")
         prozor = k.get("prozor_odjeka_us")
         if prozor:
-            ax.axvspan(prozor[0], prozor[1], color=stil.NARANCASTA, alpha=0.18,
+            ax.axvspan(prozor[0], prozor[1], color=tema.k(stil.NARANCASTA, "#ff9f43"), alpha=tema.k(0.18, 0.28),
                        label=f"prozor odjeka {_f(prozor[0])}–{_f(prozor[1])} µs")
         A, tt = (t.A, t.t_us) if t else ((r.Aref, r.tref_us) if r and p is r.referenca else (None, None))
         if A is not None:
             i = min(range(len(s.vrijeme_us)), key=lambda j: abs(s.vrijeme_us[j] - tt))
-            ax.plot([tt], [s.amplituda_V[i]], "o", ms=7, mfc="none", mec=stil.BOJA_IZDVOJEN, mew=2,
+            ax.plot([tt], [s.amplituda_V[i]], "o", ms=7, mfc="none", mec=tema.k(stil.BOJA_IZDVOJEN, "#ff7a7a"), mew=2,
                     label=f"A = {_f(A, 4)} V pri t = {_f(tt)} µs")
         ax.axhline(0, color="#9aa8b8", lw=0.5)
         ax.set_xlabel("vrijeme [µs]")
@@ -880,7 +1159,7 @@ class GlavniProzor(QMainWindow):
         self.platno_signal.draw_idle()
 
         if p.nalaz is None:
-            st = f"<span style='color:{stil.BOJA_PRIHVACEN}'>Prihvaćen</span>"
+            st = f"<span style='color:{tema.b(stil.BOJA_PRIHVACEN)}'>Prihvaćen</span>"
         else:
             st = f"<span style='color:{BOJE_STANJA[p.stanje].name()}'>{p.stanje.value.capitalize()} · {html.escape(p.nalaz.tekst())}</span>"
         self.naslov_signala.setTextFormat(Qt.RichText)
@@ -891,15 +1170,15 @@ class GlavniProzor(QMainWindow):
                         f"<b>Lkor</b> = {_f(t.Lkor, 3)} dB", f"<b>T</b> = {_f(t.temperatura_C, 1)} °C",
                         f"<b>ΔNekv</b> = {_f(t.delta_Nekv, 3)}", f"<b>Nekv</b> = {_f(t.Nekv, 2)}"]
             uloga = {"prilagodba": "skup za prilagodbu", "provjera": "provjerni skup (zadnjih 6)"}.get(t.skup, "")
-            red2 = (f"<span style='color:{stil.BOJA_PRIHVACEN}'>Ulazi u model{(' – ' + uloga) if uloga else ''}.</span>"
-                    if t.u_modelu else f"<span style='color:{stil.BOJA_ISKLJUCEN}'>Ne ulazi u model: {html.escape(t.razlog)}</span>")
+            red2 = (f"<span style='color:{tema.b(stil.BOJA_PRIHVACEN)}'>Ulazi u model{(' – ' + uloga) if uloga else ''}.</span>"
+                    if t.u_modelu else f"<span style='color:{tema.b(stil.BOJA_ISKLJUCEN)}'>Ne ulazi u model: {html.escape(t.razlog)}</span>")
             self.znacajke.setText(" &nbsp;·&nbsp; ".join(dijelovi) + "<br>" + red2 +
-                                  f"<br><span style='color:#5b6b7f'>JSON: {p.json_putanja.name} · CSV: {p.csv_putanja.name} · "
+                                  f"<br><span style='color:{tema.b('#5b6b7f')}'>JSON: {p.json_putanja.name} · CSV: {p.csv_putanja.name} · "
                                   f"{len(s)} točaka · sintetički nastavni signal</span>")
         else:
             self.znacajke.setText(f"Referentni odjek: <b>Aref</b> = {_f(r.Aref if r else None, 4)} V, "
                                   f"t = {_f(r.tref_us if r else None)} µs (isti prozor kao mjerenja). "
-                                  f"<span style='color:#5b6b7f'>JSON: {p.json_putanja.name} · CSV: {p.csv_putanja.name}</span>")
+                                  f"<span style='color:{tema.b('#5b6b7f')}'>JSON: {p.json_putanja.name} · CSV: {p.csv_putanja.name}</span>")
         retci = _ravnaj(p.podaci)
         self.meta_tablica.setRowCount(len(retci))
         for i, (polje, vr) in enumerate(retci):
@@ -926,13 +1205,13 @@ class GlavniProzor(QMainWindow):
             f"Pravila v{self.izvjesce.pravila.get('verzija_pravila')}   ·   {self.scenarij.opis if self.scenarij else 'bez scenarija'}")
         self.status_prognoze.setText(r.preporuka)
         self.status_prognoze.setStyleSheet(
-            f"font-size: 11pt; font-weight: 800; padding: 8px 10px; border-radius: 6px; color: white; background: {r.status.boja};")
+            f"font-size: 11pt; font-weight: 800; padding: 8px 10px; border-radius: {tema.k(6, 12)}px; {tema.ispuna(r.status.boja)}")
         tekst = f"<p>{html.escape(r.razlog)}</p>"
         if r.trenutni_alarm and r.status == Status.PREGLED_SADA and r.prognoza:
             tekst += f"<p>Prognoza je dostupna: {_f(r.L_kraj)} dB krajem godine.</p>"
         for u in r.upozorenja:
-            tekst += f"<p style='color:{stil.BOJA_ISKLJUCEN}'>⚠ {html.escape(u)}</p>"
-        tekst += "<p style='color:#5b6b7f; font-size:8.5pt'>MAE nije interval pouzdanosti. Prognoza je relativni gubitak odjeka, ne čvrstoća ni vjerojatnost otkaza.</p>"
+            tekst += f"<p style='color:{tema.b(stil.BOJA_ISKLJUCEN)}'>⚠ {html.escape(u)}</p>"
+        tekst += f"<p style='color:{tema.b('#5b6b7f')}; font-size:8.5pt'>MAE nije interval pouzdanosti. Prognoza je relativni gubitak odjeka, ne čvrstoća ni vjerojatnost otkaza.</p>"
         self.obrazlozenje.setText(tekst)
 
         valjane = [t for t in r.tocke if t.u_modelu]
@@ -967,32 +1246,32 @@ class GlavniProzor(QMainWindow):
         prov = [t for t in valjane if t.skup == "provjera"]
         ostali = [t for t in valjane if t.skup != "provjera"]
         if ostali:
-            ax.plot([d(t) for t in ostali], [t.Lkor for t in ostali], "o", ms=4.5, color=stil.NAVY,
+            ax.plot([d(t) for t in ostali], [t.Lkor for t in ostali], "o", ms=4.5, color=tema.k(stil.NAVY, "#dfe8f2"),
                     label="valjani Lkor (prilagodba)" if trening else "valjani Lkor")
         if prov:
-            ax.plot([d(t) for t in prov], [t.Lkor for t in prov], "o", ms=5.5, color=stil.TEAL,
+            ax.plot([d(t) for t in prov], [t.Lkor for t in prov], "o", ms=5.5, color=tema.k(stil.TEAL, "#3fe0cb"),
                     label="provjerni skup (zadnjih 6)")
         if isklj:
             ax.plot([d(t) for t in isklj], [t.Lkor for t in isklj], "x", ms=6, color="#9aa8b8",
                     label="isključeno iz modela")
         if r.a is not None and valjane:
             ax.plot([d(t) for t in valjane], [r.a + r.b * t.Nekv for t in valjane], "--", lw=1.4,
-                    color="#475569", label=f"pravac Lkor = {_f(r.a, 3)} + {_f(r.b, 4)}·Nekv")
+                    color=tema.k("#475569", "#c0cad6"), label=f"pravac Lkor = {_f(r.a, 3)} + {_f(r.b, 4)}·Nekv")
         if r.prognoza:
             datumi = [date(int(m.mjesec[:4]), int(m.mjesec[5:]), 28) for m in r.prognoza]
             x0 = [valjane[-1].datum] if valjane else []
             y0 = [r.a + r.b * r.Nekv_presjek] if valjane else []
-            ax.plot(x0 + datumi, y0 + [m.Lpred for m in r.prognoza], "-o", ms=4, lw=2, color=stil.NARANCASTA,
+            ax.plot(x0 + datumi, y0 + [m.Lpred for m in r.prognoza], "-o", ms=4, lw=2, color=tema.k(stil.NARANCASTA, "#ff9f43"),
                     label=f"prognoza Lpred na kraju mjeseca ({self.scenarij.scenarij_id})")
-            ax.axvspan(date(2034, 1, 1), date(2034, 12, 31), color=stil.NARANCASTA, alpha=0.06)
+            ax.axvspan(date(2034, 1, 1), date(2034, 12, 31), color=tema.k(stil.NARANCASTA, "#ff9f43"), alpha=tema.k(0.06, 0.08))
             ax.text(date(2034, 1, 10), 0.02, "ekstrapolacija", transform=ax.get_xaxis_transform(),
-                    color=stil.NARANCASTA, fontsize=8)
+                    color=tema.k(stil.NARANCASTA, "#ffb36b"), fontsize=8)
             if r.prvi_mjesec:
                 rok = date.fromisoformat(r.rok)
-                ax.axvline(rok, color=r.status.boja, lw=1.2, ls=":")
+                ax.axvline(rok, color=tema.b(r.status.boja), lw=1.2, ls=":")
                 ax.annotate(f"rok {r.rok}", (rok, r.prag), xytext=(6, 10), textcoords="offset points",
-                            color=r.status.boja, fontweight="bold", fontsize=9)
-        ax.axhline(r.prag, color=stil.BOJA_IZDVOJEN, lw=1.3, ls="--", label=f"prag {_f(r.prag)} dB")
+                            color=tema.b(r.status.boja), fontweight="bold", fontsize=9)
+        ax.axhline(r.prag, color=tema.k(stil.BOJA_IZDVOJEN, "#ff7a7a"), lw=1.3, ls="--", label=f"prag {_f(r.prag)} dB")
         ax.set_ylabel("Lkor [dB]  (na Tref = 20 °C)")
         ax.set_title(f"{r.kid}: povijest 2031.–2033. i prognoza 2034.")
         ax.grid(True)
@@ -1030,12 +1309,12 @@ class GlavniProzor(QMainWindow):
         if sc is not None:
             izv = sc.podaci.get("izvor", {})
             dijelovi.append(
-                f"<h3 style='color:{stil.NAVY}'>{e(sc.scenarij_id)} · verzija {e(str(sc.podaci.get('verzija')))}</h3>"
+                f"<h3 style='color:{tema.b(stil.NAVY)}'>{e(sc.scenarij_id)} · verzija {e(str(sc.podaci.get('verzija')))}</h3>"
                 f"<p><b>Vrsta podataka:</b> {e(str(sc.podaci.get('vrsta_podataka')))} · <b>lokacija</b> {e(str(sc.podaci.get('lokacija_id')))}"
                 f" · <b>model temperature</b> {e(str(izv.get('model_temperature_verzija')))}</p>"
                 f"<p>{e(str(izv.get('napomena', '')))}</p>")
             if sc.greska:
-                dijelovi.append(f"<p style='color:{stil.BOJA_IZDVOJEN}'><b>Scenarij nije valjan:</b> {e(sc.greska)}</p>")
+                dijelovi.append(f"<p style='color:{tema.b(stil.BOJA_IZDVOJEN)}'><b>Scenarij nije valjan:</b> {e(sc.greska)}</p>")
         try:
             prov = ucitaj_json(iz.mapa / "izvori" / "IZVORI_I_PODRIJETLO.json")
         except (OSError, ValueError):
@@ -1044,9 +1323,9 @@ class GlavniProzor(QMainWindow):
         if raz:
             dijelovi.append(
                 "<table cellpadding='4' style='margin-top:6px'>"
-                f"<tr><td style='color:{stil.BOJA_PRIHVACEN}'><b>Stvarno</b></td><td>{e(raz.get('stvarno', ''))}</td></tr>"
-                f"<tr><td style='color:{stil.NARANCASTA}'><b>Modelirano</b></td><td>{e(raz.get('modelirano', ''))}</td></tr>"
-                f"<tr><td style='color:{stil.BOJA_IZDVOJEN}'><b>Nije napravljeno</b></td><td>{e(raz.get('nije_napravljeno', ''))}</td></tr>"
+                f"<tr><td style='color:{tema.b(stil.BOJA_PRIHVACEN)}'><b>Stvarno</b></td><td>{e(raz.get('stvarno', ''))}</td></tr>"
+                f"<tr><td style='color:{tema.b(stil.NARANCASTA)}'><b>Modelirano</b></td><td>{e(raz.get('modelirano', ''))}</td></tr>"
+                f"<tr><td style='color:{tema.b(stil.BOJA_IZDVOJEN)}'><b>Nije napravljeno</b></td><td>{e(raz.get('nije_napravljeno', ''))}</td></tr>"
                 "</table>")
         self.tekst_izvora.setHtml("".join(dijelovi))
         slike = {s.get("slika"): s for s in prov.get("izvori", []) if s.get("slika")}
@@ -1074,7 +1353,7 @@ class GlavniProzor(QMainWindow):
         iz = self.izvjesce
         if iz is None:
             self.izvjesce_tekst.setHtml(
-                f"<h2 style='color:{stil.NAVY}'>Dobro došli u MATEA analitiku</h2>"
+                f"<h2 style='color:{tema.b(stil.NAVY)}'>Dobro došli u MATEA analitiku</h2>"
                 "<p>1. Kliknite <b>Otvori paket…</b> i odaberite mapu <b>MATEA_STUDENTI_v1_0</b> (onu u kojoj je "
                 "<i>pravila_analize.json</i>).<br>2. Na kartici <b>Komponente</b> vidite habitat i status M01–M04.<br>"
                 "3. Klik na komponentu otvara prognozu; kartica <b>Signali</b> prikazuje izvorni signal i prozor odjeka.</p>")
@@ -1082,20 +1361,20 @@ class GlavniProzor(QMainWindow):
         e = html.escape
         n_ok = sum(1 for p in iz.povijest if p.stanje == Stanje.PRIHVACEN)
         novi = [p for p in iz.povijest if "novi_pregledi" in p.json_putanja.parts]
-        h = [f"<h2 style='color:{stil.NAVY}'>Izvješće o uvozu</h2>",
+        h = [f"<h2 style='color:{tema.b(stil.NAVY)}'>Izvješće o uvozu</h2>",
              f"<p><b>Mapa:</b> {e(str(iz.mapa))}<br><b>Pravila:</b> verzija {e(str(iz.pravila.get('verzija_pravila')))}, "
              f"paket {e(str(iz.pravila.get('paket_id')))}</p>",
              "<table cellpadding='6' style='font-size:11pt'><tr>"
-             f"<td style='background:#eef2f6'><b>{len(iz.povijest)}</b><br>povijesnih parova</td>"
-             f"<td style='background:#eef2f6'><b>{len(iz.reference)}</b><br>reference</td>"
-             f"<td style='background:#e8f5e9'><b>{n_ok}</b><br>valjanih</td>"
-             f"<td style='background:#fff3e0'><b>{len(iz.iskljuceni)}</b><br>isključenih</td>"
-             f"<td style='background:#ffebee'><b>{len(iz.izdvojeni)}</b><br>izdvojenih</td></tr></table>"]
+             f"<td style='background:{tema.celija('#eef2f6')}'><b>{len(iz.povijest)}</b><br>povijesnih parova</td>"
+             f"<td style='background:{tema.celija('#eef2f6')}'><b>{len(iz.reference)}</b><br>reference</td>"
+             f"<td style='background:{tema.celija('#e8f5e9')}'><b>{n_ok}</b><br>valjanih</td>"
+             f"<td style='background:{tema.celija('#fff3e0')}'><b>{len(iz.iskljuceni)}</b><br>isključenih</td>"
+             f"<td style='background:{tema.celija('#ffebee')}'><b>{len(iz.izdvojeni)}</b><br>izdvojenih</td></tr></table>"]
         if novi:
             h.append(f"<p><b>Novi pregledi iz radne pohrane:</b> {e(', '.join(p.pregled_id for p in novi))}</p>")
-        h.append(f"<h3 style='color:{stil.BOJA_ISKLJUCEN}'>Isključeni (vidljivi, ne ulaze u model)</h3><ul>")
+        h.append(f"<h3 style='color:{tema.b(stil.BOJA_ISKLJUCEN)}'>Isključeni (vidljivi, ne ulaze u model)</h3><ul>")
         h += [f"<li><b>{e(p.pregled_id)}</b>: {e(p.nalaz.tekst())}</li>" for p in iz.iskljuceni] or ["<li>nema</li>"]
-        h.append(f"</ul><h3 style='color:{stil.BOJA_IZDVOJEN}'>Izdvojeni (nisu uvezeni)</h3><ul>")
+        h.append(f"</ul><h3 style='color:{tema.b(stil.BOJA_IZDVOJEN)}'>Izdvojeni (nisu uvezeni)</h3><ul>")
         h += [f"<li><b>{e(str(d.putanja.relative_to(iz.mapa)) if iz.mapa in d.putanja.parents else d.putanja.name)}</b>: "
               f"{e(d.nalaz.tekst())}</li>" for d in iz.izdvojeni] or ["<li>nema</li>"]
         upareno = not any(d.nalaz.kod in ("NEDOSTAJE_CSV", "BEZ_JSON", "PUTANJA_CSV") for d in iz.izdvojeni)

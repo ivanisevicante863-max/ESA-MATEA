@@ -11,7 +11,7 @@ from pathlib import Path
 import math
 
 from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 # Točke komponenata na izvornoj slici 1672 × 941 px i pomak oznake od točke.
@@ -27,8 +27,9 @@ IZVORNA_VELICINA = (1672, 941)
 class HabitatWidget(QWidget):
     odabrana = Signal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, staklo: bool = False):
         super().__init__(parent)
+        self.staklo = staklo                 # tema staklo: zaobljeni okvir, blaga vinjeta, bez tamne podloge
         self.slika: QPixmap | None = None
         self.oznake: dict[str, tuple[str, str, str]] = {}   # kid -> (boja, naslov, podnaslov)
         self.odabrana_kid: str | None = None
@@ -78,19 +79,31 @@ class HabitatWidget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        p.fillRect(self.rect(), QColor("#0b1626"))
+        if not self.staklo:
+            p.fillRect(self.rect(), QColor("#0b1626"))
         okvir = self._okvir_slike()
         put = QPainterPath()
-        put.addRoundedRect(okvir, 12, 12)
+        radijus = 16 if self.staklo else 12
+        put.addRoundedRect(okvir, radijus, radijus)
         p.setClipPath(put)
         if self.slika is not None:
             p.drawPixmap(okvir, self.slika, QRectF(self.slika.rect()))
+            if self.staklo:
+                # blago zatamnjenje rubova (vinjeta) da slika „sjedne” u staklo
+                v = QRadialGradient(okvir.center(), max(okvir.width(), okvir.height()) * 0.72)
+                v.setColorAt(0.55, QColor(5, 12, 24, 0))
+                v.setColorAt(1.0, QColor(5, 12, 24, 120))
+                p.fillRect(okvir, v)
         else:
             p.setPen(QColor("#8fa3bb"))
             p.setFont(QFont("Segoe UI", 12))
             p.drawText(okvir, Qt.AlignCenter,
                        "Slika habitata nije pronađena.\nOdaberite mapu paketa MATEA_STUDENTI_v1_0 (vizuali/habitat_M01_M04.png).")
         p.setClipping(False)
+        if self.staklo:
+            p.setPen(QPen(QColor(255, 255, 255, 70), 1))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(okvir.adjusted(0.5, 0.5, -0.5, -0.5), radijus, radijus)
 
         mjerilo = okvir.width() / IZVORNA_VELICINA[0]
         self._pogoci.clear()
@@ -146,6 +159,11 @@ class HabitatWidget(QWidget):
             p.drawText(tekst_rect, Qt.AlignLeft | Qt.AlignVCenter, kid)
             sirina_kid = p.fontMetrics().horizontalAdvance(kid + "  ")
             p.setPen(c)
+            # dugi status (npr. „PREGLED DO OŽUJKA 2034.”) smanji da stane u oznaku umjesto da se odreže
+            mjesto = tekst_rect.width() - sirina_kid
+            while f1.pixelSize() > 8 and p.fontMetrics().horizontalAdvance(naslov) > mjesto:
+                f1.setPixelSize(f1.pixelSize() - 1)
+                p.setFont(f1)
             p.drawText(tekst_rect.adjusted(sirina_kid, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter, naslov)
             f2 = QFont("Segoe UI")
             f2.setPixelSize(max(8, int(15 * mjerilo)))

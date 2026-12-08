@@ -82,7 +82,19 @@ Namjerno se ne koristi `Activate.ps1` (PowerShell ga često blokira zbog *execut
   (potpisan) i okruženje napravljeno s `python -m venv`, ne s `uv venv`.
 - Ako se `py` ne prepoznaje, a `python` otvara Microsoft Store, Python nije instaliran (korak 1).
   Druga instalacija Pythona može se zadati s `set MATEA_PYTHON=C:\put\do\python.exe` prije `pokreni.bat`.
-- Aplikacija uvijek koristi svijetlu temu (Fusion), da oznake stanja ostanu čitljive i u tamnoj temi Windowsa.
+- Izgled ne ovisi o temi Windowsa/macOS-a (Fusion + vlastite boje), pa oznake stanja ostaju čitljive.
+
+## Izgled (tema)
+Zadana je tema **staklo** („Liquid Glass”): tamne staklene ploče nad šarenom pozadinom, bočna navigacija,
+gornja traka po ekranu i statusna pilula. Klasična svijetla tema ostala je ista. Bira se u `konfiguracija.json`:
+```json
+{"aktivni_profil": "Istrazivac", "tema": "staklo", "smanji_prozirnost": false}
+```
+- `"tema": "klasicna"` – stari izgled (tamna traka kartica, svijetle kartice).
+- `"smanji_prozirnost": true` – neprozirne ploče (bolja čitljivost, manje crtanja na slabijim računalima).
+- Za brzu probu bez mijenjanja datoteke: `$env:MATEA_TEMA="klasicna"` prije pokretanja.
+Oznake stanja uvijek imaju i tekst i boju; na staklu se koriste svjetlije inačice istih boja (kontrast ≥ 4,5 : 1).
+Snimke: `snimke_liquid_glass\`. Kod teme: `src/matea/sucelje/tema.py`.
 
 ## Testovi
 ```powershell
@@ -107,7 +119,7 @@ src/matea/
   radna_pohrana.py    povijest izračuna i novi pregledi (izvan paketa)
   izvoz.py            HTML i CSV izvješće
   konfiguracija.py    aktivni profil (iz mape aplikacije)
-  sucelje/            PySide6 + matplotlib: glavni_prozor, habitat, stil
+  sucelje/            PySide6 + matplotlib: glavni_prozor, habitat, stil (klasična tema), tema (staklo)
 tests/test_uvoz.py, tests/test_analiza.py
 ```
 

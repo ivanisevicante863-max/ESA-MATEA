@@ -1,5 +1,15 @@
 # Promjene
 
+## v0.2.1 – 8. 12. 2026. (izgled)
+- Nova zadana tema „staklo” (Liquid Glass): tamnoplava pozadina s mekim sjajevima, staklene ploče, bočna
+  navigacija s ikonama, gornja traka s naslovom ekrana, segmentirani odabir M01–M04, statusna pilula.
+- Komponente: kartice sa svjetlijim oznakama statusa, narančasti/crveni rub za komponente s rokom pregleda,
+  tanka traka „zadnji Lkor → prognoza” s oznakom praga. Slika habitata i klikabilne oznake su ostale
+  (zaobljeni okvir i blaga vinjeta); predugi status na oznaci se smanji da stane umjesto da se odreže.
+- Grafovi s prozirnom podlogom i svijetlim bojama; tablice bez mreže.
+- `konfiguracija.json`: `"tema": "staklo" | "klasicna"`, `"smanji_prozirnost"`. Klasična tema nepromijenjena.
+- Analiza, uvoz, provjera i prognoza nisu mijenjani (54/54 testa).
+
 ## v0.2.0 – 3. 12. 2026.
 - Analiza: A i t u prozoru odjeka, L, Lkor (korekcija samo unutar raspona), kumulativni Nekv po primjerku
   (i za nevaljan UT), provjera kontinuiteta izloženosti.
