@@ -37,13 +37,20 @@ Sve što aplikacija zapisuje ide u `%USERPROFILE%\MATEA_radna_pohrana` (ili mapu
 `izracuni\` (povijest izračuna), `novi_pregledi\` (kopije novih događaja), `izvoz\` (izvješća).
 
 ## Pokretanje (macOS)
+Dvoklik na `pokreni.command` u mapi aplikacije, ili iz Terminala:
 ```bash
-cd ~/Desktop/proging/MATEA_aplikacija
-# venv NE smije biti na Desktopu: iCloud skriva datoteke u .venv i Qt se ruši
-python3 -m venv ~/venvs/matea          # samo prvi put
-source ~/venvs/matea/bin/activate
-pip install -r requirements.txt        # samo prvi put
-PYTHONPATH=src python -m matea ~/Desktop/proging/MATEA_STUDENTI_v1_0
+./pokreni.command                                   # prazna aplikacija
+./pokreni.command ~/Desktop/proging/MATEA_STUDENTI_v1_0   # odmah učitaj paket
+```
+Prvo pokretanje stvara okruženje u `~/venvs/matea` (venv NE smije biti na Desktopu: iCloud skriva
+datoteke u njemu i Qt se ruši) i instalira verzije iz `requirements-lock.txt`. Treba Python 3.12+
+(python.org ili `brew install python@3.12`); drugi Python se bira varijablom `MATEA_PYTHON`.
+Ako macOS javi da datoteku ne može otvoriti: desni klik → **Otvori**, ili jednom `chmod +x pokreni.command`.
+
+Ručno, bez skripte:
+```bash
+python3 -m venv ~/venvs/matea && ~/venvs/matea/bin/pip install -r requirements-lock.txt   # samo prvi put
+PYTHONPATH=src ~/venvs/matea/bin/python -m matea [mapa_paketa]
 ```
 Bez argumenta aplikacija se otvara prazna; mapu paketa birate gumbom **Odaberi mapu paketa…**.
 

@@ -4,3 +4,8 @@ __pycache__/
 .DS_Store
 __MACOSX/
 radna_pohrana/
+
+# virtualna okruzenja i arhive
+.venv/
+venv/
+*.zip
