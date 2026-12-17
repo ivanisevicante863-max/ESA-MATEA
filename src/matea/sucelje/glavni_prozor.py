@@ -1113,11 +1113,12 @@ class GlavniProzor(QMainWindow):
             self._prikazi_signal(obj)
         elif obj is not None:          # IzdvojenaDatoteka: razlog umjesto grafa
             self._trenutni_pregled = None
+            self._prazan_signal()
             rel = obj.putanja.relative_to(self.izvjesce.mapa) if self.izvjesce.mapa in obj.putanja.parents else obj.putanja
             self.naslov_signala.setText(f"{obj.putanja.name}  ·  <span style='color:{tema.b(stil.BOJA_IZDVOJEN)}'>Izdvojeno · {obj.nalaz.kod}</span>")
             self.naslov_signala.setTextFormat(Qt.RichText)
             self.izdvojeno_tekst.setHtml(
-                f"<h3 style='color:{tema.b(stil.BOJA_IZDVOJEN)}'>Par nije uvezen – graf se ne prikazuje</h3>"
+                f"<h3 style='color:{tema.b(stil.BOJA_IZDVOJEN)}'>Za ovaj zapis nema valjanog signala</h3>"
                 f"<p><b>Razlog:</b> {html.escape(obj.nalaz.tekst())}</p>"
                 f"<p><b>Datoteka:</b> {html.escape(str(rel))}</p>"
                 + (f"<p><b>Broj retka:</b> {obj.nalaz.redak}</p>" if obj.nalaz.redak else "")
@@ -1125,6 +1126,7 @@ class GlavniProzor(QMainWindow):
             self.stog_signala.setCurrentIndex(1)
         else:
             self._trenutni_pregled = None
+            self._prazan_signal()
 
     def _ponovi_signal(self):
         if self._trenutni_pregled is not None:
