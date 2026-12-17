@@ -700,6 +700,8 @@ class GlavniProzor(QMainWindow):
         self.naslov_signala.setStyleSheet(f"font-size: 12pt; font-weight: 700; color: {tema.b(stil.NAVY)};")
         self.naslov_signala.setWordWrap(True)
         dl.addWidget(self.naslov_signala)
+        self.broj_tocaka = QLabel("Broj točaka: —")
+        dl.addWidget(self.broj_tocaka)
         self.stog_signala = QStackedWidget()
         # stranica 0: graf
         s0 = QWidget()
@@ -1105,9 +1107,11 @@ class GlavniProzor(QMainWindow):
         self.naslov_signala.setText("Nema odabranog pregleda")
         self.znacajke.setText("")
         self.meta_tablica.setRowCount(0)
+        self.broj_tocaka.setText("Broj točaka: —")
 
     def _odabran_pregled(self, stavka, _prethodna=None):
         obj = stavka.data(0, Qt.UserRole) if stavka else None
+        self.broj_tocaka.setText("Broj točaka: —")
         if isinstance(obj, Pregled):
             self._trenutni_pregled = obj
             self._prikazi_signal(obj)
@@ -1136,6 +1140,7 @@ class GlavniProzor(QMainWindow):
         k = postavke_komponente(self.izvjesce.pravila, p.komponenta_id) or {}
         t = next((x for x in (r.tocke if r else []) if x.pregled is p), None)
         s = p.signal
+        self.broj_tocaka.setText(f"Broj točaka: {len(s)}")
         ax = self.os_signal
         ax.clear()
         if self.prikazi_ref.isChecked() and r and r.referenca is not None and r.referenca is not p and r.referenca.signal:
