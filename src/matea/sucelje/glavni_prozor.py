@@ -1113,8 +1113,7 @@ class GlavniProzor(QMainWindow):
             self._prikazi_signal(obj)
         elif obj is not None:          # IzdvojenaDatoteka: razlog umjesto grafa
             self._trenutni_pregled = None
-            self.os_signal.clear()
-            self.platno_signal.draw_idle()
+            self._prazan_signal()
             rel = obj.putanja.relative_to(self.izvjesce.mapa) if self.izvjesce.mapa in obj.putanja.parents else obj.putanja
             self.naslov_signala.setText(f"{obj.putanja.name}  ·  <span style='color:{tema.b(stil.BOJA_IZDVOJEN)}'>Izdvojeno · {obj.nalaz.kod}</span>")
             self.naslov_signala.setTextFormat(Qt.RichText)
